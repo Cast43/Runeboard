@@ -1,0 +1,50 @@
+import { randomInt } from 'node:crypto';
+export const factions = {
+  iron: {name:'Legião de Ferro', color:'#d9a85f', cards:[
+    {id:'guard',name:'Guardião Rúnico',cost:2,atk:2,hp:4,art:'guard',desc:'Uma muralha de aço e runas.'},
+    {id:'knight',name:'Cavaleiro Solar',cost:3,atk:4,hp:3,art:'knight',desc:'Avança com força pelo campo.'},
+    {id:'archer',name:'Arqueira Real',cost:2,atk:3,hp:2,art:'archer',desc:'Ataque poderoso e frágil.'},
+    {id:'golem',name:'Colosso de Pedra',cost:5,atk:4,hp:7,art:'golem',desc:'Resiste a ataques prolongados.'},
+    {id:'lancer',name:'Sentinela',cost:1,atk:1,hp:3,art:'guard',desc:'Uma defesa econômica.'},
+    {id:'rider',name:'Vanguarda',cost:4,atk:5,hp:3,art:'knight',desc:'Ofensiva de alto impacto.'}
+  ]},
+  wild:{name:'Clã do Bosque',color:'#8fc49b',cards:[
+    {id:'warden',name:'Vigia Verde',cost:2,atk:2,hp:4,art:'guard',desc:'Defensor das raízes.'},
+    {id:'stag',name:'Cavaleiro Cervino',cost:3,atk:4,hp:3,art:'knight',desc:'Investida da floresta.'},
+    {id:'hunter',name:'Caçadora',cost:2,atk:3,hp:2,art:'archer',desc:'Precisão implacável.'},
+    {id:'treant',name:'Ancião de Carvalho',cost:5,atk:4,hp:7,art:'golem',desc:'Uma fortaleza viva.'},
+    {id:'sprout',name:'Broto Guardião',cost:1,atk:1,hp:3,art:'guard',desc:'Defesa das matas.'},
+    {id:'swift',name:'Patrulheiro',cost:4,atk:5,hp:3,art:'knight',desc:'Ataque veloz.'}
+  ]},
+  frost:{name:'Ordem Glacial',color:'#83bde0',cards:[
+    {id:'iceguard',name:'Guarda de Gelo',cost:2,atk:2,hp:4,art:'guard',desc:'Armadura congelada.'},
+    {id:'frostknight',name:'Cavaleiro Boreal',cost:3,atk:4,hp:3,art:'knight',desc:'Investida polar.'},
+    {id:'seer',name:'Atiradora Ártica',cost:2,atk:3,hp:2,art:'archer',desc:'Precisão glacial.'},
+    {id:'titan',name:'Titã Glacial',cost:5,atk:4,hp:7,art:'golem',desc:'Resistência ancestral.'},
+    {id:'watch',name:'Vigia do Gelo',cost:1,atk:1,hp:3,art:'guard',desc:'Defesa econômica.'},
+    {id:'icev',name:'Vanguarda Boreal',cost:4,atk:5,hp:3,art:'knight',desc:'Ofensiva glacial.'}
+  ]}
+};
+const shuffle = a => {for(let i=a.length-1;i>0;i--){const j=randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+function player(faction){const deck=shuffle([...factions[faction].cards,...factions[faction].cards].map(c=>c.id));const hand=factions[faction].cards.slice(0,4).map(c=>c.id); for(const id of hand)deck.splice(deck.indexOf(id),1); return {faction,hp:20,mana:0,turns:0,deck,hand}}
+function draw(p){if(!p.deck.length) p.deck=shuffle([...factions[p.faction].cards,...factions[p.faction].cards].map(c=>c.id));p.hand.push(p.deck.pop())}
+export function cardFor(p,id){return factions[p.faction].cards.find(c=>c.id===id)}
+function log(g,message,kind='info'){g.log.unshift({message,kind});g.log=g.log.slice(0,30)}
+function begin(g){const p=g.players[g.turn];p.turns++;p.mana=Math.min(8,2+p.turns);while(p.hand.length<4)draw(p);log(g,`Turno de ${g.turn===0?'Azul':'Vermelho'} · ${p.mana} de mana`,'turn')}
+export function createGame(f1='iron',f2='wild'){const g={players:[player(f1),player(f2)],board:[],turn:0,round:1,winner:null,log:[],nextId:1};for(const side of [0,1]){for(const [x,idx] of [[1,0],[3,1]]){const c=factions[g.players[side].faction].cards[idx];g.board.push({id:g.nextId++,card:c.id,side,x,y:side===0?1:3,hp:c.hp,atk:c.atk})}}log(g,'Exércitos posicionados no campo.','info');begin(g);return g}
+export function legalCells(g,side){const own=g.board.filter(u=>u.side===side);const frontier=own.length?(side===0?Math.max(...own.map(u=>u.y)):Math.min(...own.map(u=>u.y))):(side===0?0:4);const limit=side===0?Math.min(frontier,3):Math.max(frontier,1);const cells=[];for(let y=0;y<5;y++)for(let x=0;x<5;x++)if((side===0?y<=limit:y>=limit)&&!g.board.some(u=>u.x===x&&u.y===y))cells.push({x,y});return cells}
+export function play(g,side,index,x,y){if(g.winner!==null||g.turn!==side)throw Error('Aguarde seu turno.');const p=g.players[side];if(!Number.isInteger(index)||index<0||index>=p.hand.length)throw Error('Carta inválida.');const c=cardFor(p,p.hand[index]);if(p.mana<c.cost)throw Error('Mana insuficiente.');if(!Number.isInteger(x)||!Number.isInteger(y)||!legalCells(g,side).some(v=>v.x===x&&v.y===y))throw Error('Casa inválida.');p.mana-=c.cost;p.hand.splice(index,1);draw(p);g.board.push({id:g.nextId++,card:c.id,side,x,y,hp:c.hp,atk:c.atk});log(g,`${side===0?'Azul':'Vermelho'} invocou ${c.name}`,'play')}
+export function endTurn(g,side){if(g.winner!==null||g.turn!==side)throw Error('Aguarde seu turno.');
+ const enemy=1-side,dir=side===0?1:-1;
+ // Units advance at the end of their owner's turn, furthest first.
+ const order=g.board.filter(u=>u.side===side).sort((a,b)=>dir*(b.y-a.y)||a.x-b.x);
+ for(const u of order){if(!g.board.includes(u))continue;const ny=u.y+dir;if(ny<0||ny>4){g.players[enemy].hp=Math.max(0,g.players[enemy].hp-u.atk);g.board=g.board.filter(v=>v!==u);log(g,`Base ${enemy===0?'Azul':'Vermelha'} sofreu ${u.atk} de dano`,'damage');if(g.players[enemy].hp===0){g.winner=side;log(g,'Partida encerrada','damage');return}continue}
+ const target=g.board.find(v=>v.x===u.x&&v.y===ny);
+ if(!target){u.y=ny;continue}if(target.side===side)continue;
+ target.hp-=u.atk;u.hp-=target.atk;log(g,'Confronto entre unidades','damage');
+ if(target.hp<=0){g.board=g.board.filter(v=>v!==target);if(u.hp>0)u.y=ny}if(u.hp<=0)g.board=g.board.filter(v=>v!==u);
+ }
+ g.turn=enemy;if(enemy===0)g.round++;begin(g)
+}
+export function botMove(g){if(g.winner!==null||g.turn!==1)return;const p=g.players[1];for(let n=0;n<4;n++){const idx=p.hand.findIndex(id=>cardFor(p,id).cost<=p.mana);const cells=legalCells(g,1);if(idx<0||!cells.length)break;cells.sort((a,b)=>a.y-b.y||Math.abs(a.x-2)-Math.abs(b.x-2));play(g,1,idx,cells[0].x,cells[0].y)}endTurn(g,1)}
+export function view(g,side){return {side,turn:g.turn,round:g.round,winner:g.winner,board:g.board,log:g.log,legal:g.turn===side&&g.winner===null?legalCells(g,side):[],players:g.players.map((p,i)=>({faction:p.faction,hp:p.hp,mana:p.mana,turns:p.turns,deckCount:p.deck.length,handCount:p.hand.length,...(i===side?{hand:p.hand.map(id=>cardFor(p,id))}:{})}))}}

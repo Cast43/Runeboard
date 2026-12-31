@@ -1,0 +1,13 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Runeboard — Arena tática</title><link rel="stylesheet" href="./style.css"></head><body>
+<div class="shell"><aside class="sidebar"><div class="brand"><div class="brandmark">ᛟ</div><div>RUNEBOARD<small>TACTICAL ARENA</small></div></div>
+<div class="navlabel">MENU PRINCIPAL</div><nav><button class="nav active" data-page="arena"><span>⚔</span> Arena</button><button class="nav" data-page="collection"><span>▣</span> Coleção</button><button class="nav" data-page="rules"><span>☷</span> Como jogar</button></nav>
+<div class="sidebottom"><div class="profile"><div class="avatar">R</div><div><b>Viajante</b><small>Perfil local</small></div></div></div></aside>
+<main><header class="top"><div><div class="eyebrow"><i></i> CENTRAL DE COMBATE</div><h1>Arena tática</h1></div><button id="online" class="outline">◉ &nbsp;Multiplayer</button></header>
+<section id="arena"><div class="arena-layout"><div class="battle-area"><div class="battle-head"><div class="section-title"><span class="diamond">◆</span> Campo de batalha</div><div id="round" class="pill">Rodada 1</div></div>
+<div class="enemybar" id="enemybar"></div><div id="board" class="board"></div><div class="playerbar" id="playerbar"></div></div>
+<aside class="intel"><div class="panel"><div class="panel-title">✧ &nbsp; Estado da partida</div><div id="status"></div><div class="divider"></div><div class="panel-title">◈ &nbsp; Facção</div><div id="faction"></div><button class="subtle" id="change">Trocar facção</button></div>
+<div class="panel logpanel"><div class="panel-title">☷ &nbsp; Registro de combate</div><div id="log"></div></div></aside></div>
+<section class="hand-section"><div class="hand-head"><div><div class="eyebrow">SEU EXÉRCITO</div><h2>Mão de cartas</h2></div><div class="actions"><div id="mana" class="mana"></div><button id="end" class="gold">Encerrar turno <span>→</span></button></div></div><div id="hand" class="hand"></div><p id="hint" class="hint">Selecione uma carta e depois uma casa iluminada para invocar.</p></section></section>
+<section id="extra" hidden></section></main></div>
+<div id="modal" class="overlay" hidden><div class="dialog"><button class="close" id="close" aria-label="Fechar">×</button><div id="modalcontent"></div></div></div><div id="toast" role="status"></div>
+<script type="module" src="./app.js"></script></body></html>
