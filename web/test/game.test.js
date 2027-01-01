@@ -141,3 +141,15 @@ test('runes refill each turn and cap at nine',()=>{
  assert.equal(view(g,0).players[0].runes,9);
  assert.equal(view(g,0).players[0].maxRunes,9);
 });
+test('placement never attacks an enemy behind the new unit',()=>{
+ for(const side of [0,1]){
+  const g=createGame();g.board=[];g.turn=side;
+  const dir=side===0?1:-1,y=2;
+  g.board=[{id:90,card:side===0?'warden':'guard',side:1-side,x:0,y:y-dir,hp:4,atk:2},
+   {id:91,card:side===0?'guard':'warden',side,x:3,y:y+dir,hp:4,atk:2}];
+  g.players[side].hand=[side===0?'knight':'stag'];g.players[side].mana=8;
+  play(g,side,0,0,y);
+  assert.equal(g.board.find(u=>u.id===90).hp,4);
+  assert.ok(!g.motions.some(e=>e.kind==='attack'&&e.to.x===0&&e.to.y===y-dir));
+ }
+});
