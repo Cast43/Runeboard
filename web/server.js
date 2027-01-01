@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {randomBytes,randomInt} from 'node:crypto';
-import {factions,createGame,play,endTurn,botMove,view,validateDeck,starterDeck} from './game.js';
+import {factions,cardCatalog,createGame,play,endTurn,botMove,view,validateDeck,starterDeck} from './game.js';
 import {RankedStore,matchQueue} from './ranked.js';
 import {PostgresRankedStore} from './postgres-ranked.js';
 import {normalizeEmail,validatePassword,validateName,passwordHash,verifyPassword} from './account-security.js';
@@ -107,7 +107,7 @@ export function makeServer(){return http.createServer(async(req,res)=>{try{
  }
  const url=new URL(req.url,'http://localhost');
  if(url.pathname.startsWith('/api/')){
-  if(req.method==='GET'&&url.pathname==='/api/catalog')return send(res,200,factions);
+  if(req.method==='GET'&&url.pathname==='/api/catalog')return send(res,200,cardCatalog);
   if(req.method==='POST'&&(url.pathname==='/api/auth/register'||url.pathname==='/api/auth/login')){
    authRate(req);const b=await body(req),email=normalizeEmail(b.email);
    let profile;
