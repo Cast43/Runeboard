@@ -132,14 +132,15 @@ test('deploy effects buff allies, summon recruits and damage surrounding troops'
  assert.equal(g.board.find(u=>u.id===90).hp,1);
  assert.ok(!g.board.some(u=>u.id===91));
 });
-test('runes refill each turn and cap at nine',()=>{
+test('runes start at three and four and cap at eight',()=>{
  const g=createGame();
  assert.equal(view(g,0).players[0].maxRunes,3);
  assert.equal(view(g,0).players[1].maxRunes,0);
+ endTurn(g,0);assert.equal(g.players[1].mana,4);endTurn(g,1);assert.equal(g.players[0].mana,4);
  for(let i=0;i<12;i++){endTurn(g,0);endTurn(g,1)}
- assert.equal(g.players[0].mana,9);
- assert.equal(view(g,0).players[0].runes,9);
- assert.equal(view(g,0).players[0].maxRunes,9);
+ assert.equal(g.players[0].mana,8);
+ assert.equal(view(g,0).players[0].runes,8);
+ assert.equal(view(g,0).players[0].maxRunes,8);
 });
 test('placement never attacks an enemy behind the new unit',()=>{
  for(const side of [0,1]){
