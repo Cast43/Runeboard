@@ -116,7 +116,7 @@ export function play(g,side,index,x,y){
  if(c.type==='spell'){
   const target=g.board.find(u=>u.x===x&&u.y===y&&u.side!==side);
   target.hp-=c.damage;
-  if(target.hp<=0)g.board=g.board.filter(u=>u!==target);
+  if(target.hp<=0){death(g,target,{x:target.x,y:target.y});g.board=g.board.filter(u=>u!==target);}
   log(g,c.name+' causou '+c.damage+' de dano à unidade inimiga.','damage');
  }else{
   g.board.push({id:g.nextId++,card:c.id,side,x,y,hp:c.hp,atk:c.atk});
@@ -128,6 +128,10 @@ function motion(g,u,from,to,kind,end){
  g.motionSeq=(g.motionSeq||0)+1;g.motions??=[];
  g.motions.push({seq:g.motionSeq,id:u.id,card:u.card,side:u.side,atk:u.atk,hp:u.hp,from,to,kind,end});
  if(g.motions.length>100)g.motions.shift();
+}
+function death(g,u,position,delay=0){
+ motion(g,{...u,hp:0},position,position,'death',null);
+ g.motions[g.motions.length-1].delay=delay;
 }
 // Advance furthest units first, once per trigger. A placement advances only the new unit.
 function advanceUnits(g,side,onlyId=null){
@@ -154,6 +158,8 @@ function advanceUnits(g,side,onlyId=null){
   if(target.hp<=0){g.board=g.board.filter(v=>v!==target);if(u.hp>0)u.y=ny}
   if(u.hp<=0)g.board=g.board.filter(v=>v!==u);
   motion(g,{...u,hp:oldHp},from,to,'attack',u.hp>0?{x:u.x,y:u.y}:null);
+  if(target.hp<=0)death(g,target,to,280);
+  if(u.hp<=0)death(g,u,to);
  }
 }
 export function endTurn(g,side){
