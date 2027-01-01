@@ -82,3 +82,34 @@ test('start-of-turn movement resolves combat and base damage',()=>{
  g.board=[{id:3,side:0,x:2,y:4,atk:4,hp:3}];g.players[1].hp=4;
  endTurn(g,1);assert.equal(g.winner,0);assert.equal(g.players[1].hp,0);
 });
+test('a newly placed unit trades damage with a side neighbor and takes its square on victory',()=>{
+ for(const side of [0,1]){
+  const g=createGame();g.board=[];g.turn=side;
+  const p=g.players[side];p.hand=[side===0?'guard':'warden'];p.mana=8;
+  const y=side===0?0:4;
+  g.board.push({id:90,card:side===0?'warden':'guard',side:1-side,x:1,y,atk:1,hp:2});
+  play(g,side,0,0,y);
+  assert.equal(g.board.length,1);
+  assert.deepEqual({x:g.board[0].x,y:g.board[0].y,hp:g.board[0].hp},{x:1,y,hp:3});
+  assert.deepEqual(g.motions.slice(-2).map(e=>e.kind),['attack','death']);
+  assert.deepEqual(g.motions.at(-2).end,{x:1,y});
+ }
+});
+test('a surviving defender keeps its square and both units lose health',()=>{
+ const g=createGame();g.board=[];
+ g.players[0].hand=['guard'];g.players[0].mana=8;
+ g.board.push({id:90,card:'warden',side:1,x:1,y:0,atk:2,hp:5});
+ play(g,0,0,0,0);
+ assert.deepEqual(g.board.map(u=>[u.x,u.y,u.hp]),[[1,0,3],[0,0,2]]);
+ assert.deepEqual(g.motions.at(-1).end,{x:0,y:0});
+});
+test('placement resolves one adjacent enemy, prioritizing forward',()=>{
+ const g=createGame();g.board=[];
+ g.players[0].hand=['guard'];g.players[0].mana=8;
+ g.board.push({id:90,card:'warden',side:1,x:0,y:1,atk:1,hp:2},
+  {id:91,card:'warden',side:1,x:1,y:0,atk:1,hp:2});
+ play(g,0,0,0,0);
+ assert.ok(g.board.some(u=>u.id===91&&u.hp===2));
+ assert.ok(!g.board.some(u=>u.id===90));
+ assert.deepEqual(g.motions.at(-2).to,{x:0,y:1});
+});
