@@ -251,3 +251,6 @@ main{min-width:0}
 .rune-slot.empty{color:#7093bd;background:#24344b;border-color:#587294}
 .rune-slot.locked{color:#455166;border-color:#344054;background:#19212e}
 @media(max-width:700px), (max-height:439px){#mana.mana{gap:4px;padding:4px}.rune-count{font-size:10px;gap:3px}.rune-slots{gap:1px}.rune-slot{width:12px;height:16px;font-size:12px}}
+.pawn-status{position:absolute;top:-5px;left:0;right:0;display:flex;justify-content:center;gap:2px;color:#b8eaff;text-shadow:0 1px 3px #000;font-size:11px;font-weight:800;white-space:nowrap;pointer-events:none}
+.frozen-unit{box-shadow:0 0 0 2px #a5e8ff,0 0 12px #59cfff}
+.poisoned-unit .pawn-art{box-shadow:inset 0 0 9px #65ed55}

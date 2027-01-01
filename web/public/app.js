@@ -59,26 +59,28 @@ async function start(mode,extra={}){if(busy)return;
  if(state?.mode==='ranked'&&state.game?.winner===null&&!confirm('Sair da partida ranqueada conta como derrota. Continuar?'))return;busy=true;try{const old=session?.token;const s=await api(mode==='join'?'join':'rooms',mode==='join'?{code:extra.code,deckId:selectedDeck}:{mode,deckId:selectedDeck},null);if(old)api('leave',{},old).catch(()=>{});save(s.token);selected=-1;finger='';accept(s);if(s.waiting)waitingModal();else closeModal();showPage('arena')}catch(e){toast(e.message)}finally{busy=false;if(state?.game) $('end').disabled=state.game.turn!==state.game.side||state.game.winner!==null}}
 function factionOf(id){return catalog[id]||catalog.iron}
 function lookup(id){for(const [f,v] of Object.entries(catalog)){const c=v.cards.find(c=>c.id===id);if(c)return [c,f]}return [null,'iron']}
-function cardHTML(c,f,i,selectable=true){if(catalog.neutral?.cards.some(v=>v.id===c.id))f='neutral';return `<button class="card ${selectable&&selected===i?'selected':''}" data-preview="${esc(c.id)}" ${selectable?'data-card="'+i+'"':''} aria-label="${esc(c.name)}, custo ${c.cost}"><div class="cardart">${art(c.art,f,'card'+i+f)}</div><span class="cost">${c.cost}</span><div class="cardbody"><div class="cardname">${esc(c.name)}</div><div class="stats">${c.type==='spell'?'<span class="atk">✦ '+c.damage+' dano</span>':'<span class="atk">⚔ '+c.atk+' ataque</span><span class="hp">♥ '+c.hp+' vida</span>'}</div><p class="card-desc">${esc(c.desc||'')}</p></div></button>`}
+function cardHTML(c,f,i,selectable=true){if(catalog.neutral?.cards.some(v=>v.id===c.id))f='neutral';return `<button class="card ${selectable&&selected===i?'selected':''}" data-preview="${esc(c.id)}" ${selectable?'data-card="'+i+'"':''} aria-label="${esc(c.name)}, custo ${c.cost}"><div class="cardart">${art(c.art,f,'card'+i+f)}</div><span class="cost">${c.cost}</span><div class="cardbody"><div class="cardname">${esc(c.name)}</div><div class="stats">${c.type==='spell'?'<span class="atk">✦ '+(c.damage?c.damage+' dano':'Efeito')+'</span>':'<span class="atk">⚔ '+c.atk+' ataque</span><span class="hp">♥ '+c.hp+' vida</span>'}</div><p class="card-desc">${esc(c.desc||'')}</p></div></button>`}
 function pawnArt(u,c,f,uid){
  const health=Math.max(0,Math.min(100,100*u.hp/(u.maxHp??c.hp)));
  return '<span class="pawn-art">'+art(c.art,f,uid)+'</span>'+
   '<span class="pawn-healthbar" aria-hidden="true"><i style="width:'+health+'%"></i></span>'+
+  '<span class="pawn-status">'+(u.frozen?'❄':'')+(u.poison?'☠'+u.poison:'')+(u.armor?'⬡'+u.armor:'')+(u.frostbite?'↓':'')+'</span>'+
   '<span class="pawn-stats" aria-hidden="true"><b class="pawn-attack">⚔ '+u.atk+'</b><b class="pawn-hp">♥ '+u.hp+'</b></span>';
 }
 let previewNumber=0;
 function previewCard(c,f,{unit=null}={}){
  const dialog=$('cardpreview'),faction=factionOf(f);
  const stats=c.type==='spell'
-  ?'<span class="preview-damage">✦ '+c.damage+' de dano</span>'
+  ?'<span class="preview-damage">✦ '+(c.damage?c.damage+' de dano':'Efeito')+'</span>'
   :'<span class="preview-attack">⚔ '+(unit?.atk??c.atk)+' de ataque</span><span class="preview-hp">♥ '+(unit?unit.hp+' / '+(unit.maxHp??c.hp):c.hp)+' de vida</span>';
- const detail=c.effect?'Efeito de invocação. '+c.desc+' Depois de ativar o efeito, a tropa resolve o combate adjacente ou avança uma casa.':c.type==='spell'?'Escolha uma unidade inimiga no campo para causar o dano indicado.':
+ const detail=c.type==='spell'?c.desc:c.effect?'Efeito de invocação. '+c.desc+' Depois de ativar o efeito, a tropa resolve o combate adjacente ou avança uma casa.':c.type==='spell'?'Escolha uma unidade inimiga no campo para causar o dano indicado.':
   'Avança uma casa ao ser invocada e no início de cada turno do seu dono. Ao ser invocada ao lado de um inimigo, ou ao encontrar um inimigo no caminho, as duas unidades trocam dano. Se a atacante sobreviver e derrotar a inimiga, ocupa a casa dela. Ao alcançar a base inimiga, causa dano igual ao seu ataque.';
  const status=unit?'<p class="preview-status">'+(unit.side===state?.game?.side?'Tropa aliada':'Tropa inimiga')+' · '+(unit.hp===(unit.maxHp??c.hp)?'Vida completa':'Vida atual '+unit.hp+' de '+(unit.maxHp??c.hp))+'</p>':'';
  $('previewcontent').innerHTML='<div class="preview-art">'+art(c.art,f,'preview'+(++previewNumber))+'</div>'+
   '<div class="preview-body"><div class="eyebrow">'+esc(faction.name)+'</div><h2 id="previewtitle">'+esc(c.name)+'</h2>'+
   '<div class="preview-stats"><span class="preview-cost">◆ '+c.cost+' de runas</span>'+stats+'</div>'+
-  '<p>'+esc(c.desc||'')+'</p>'+status+'<div class="preview-rules"><strong>Como funciona</strong><p>'+detail+'</p></div></div>';
+  '<p>'+esc(c.desc||'')+'</p>'+status+
+  (unit?'<p>'+esc([unit.frozen?'Congelado · não se move e recebe dano dobrado':'',unit.poison?'Veneno · '+unit.poison+' turnos restantes':'',unit.armor?'Armadura · '+unit.armor:'',unit.frostbite?'Ataque reduzido':''].filter(Boolean).join(' | '))+'</p>':'')+'<div class="preview-rules"><strong>Como funciona</strong><p>'+detail+'</p></div></div>';
  dialog.showModal();
 }
 $('previewclose').onclick=()=>$('cardpreview').close();
@@ -99,11 +101,11 @@ function render(){if(state?.waiting){$('status').innerHTML='<div class="statusli
  const current=own.runes??own.mana,maximum=own.maxRunes??Math.min(9,2+own.turns);
  $('mana').innerHTML='<span class="rune-count">Runas <b>'+current+' / '+maximum+'</b></span><span class="rune-slots" aria-hidden="true">'+Array.from({length:9},(_,i)=>'<i class="rune-slot '+(i<current?'filled':i<maximum?'empty':'locked')+'">ᛟ</i>').join('')+'</span>';
  $('mana').setAttribute('aria-label','Runas disponíveis '+current+' de '+maximum+', máximo 9');$('end').disabled=!myTurn||busy;
- const selectedCard=own.hand?.[selected],targets=selectedCard?.type==='spell'?g.targets:g.legal;
+ const selectedCard=own.hand?.[selected],targets=selectedCard?.effect==='shieldSpell'?g.allyTargets:selectedCard?.type==='spell'?g.targets:g.legal;
  const legal=new Set(myTurn&&selected>=0?(targets||[]).map(c=>c.x+','+c.y):[]);
  const width=g.width||4,height=g.height||5;
- let tiles='';for(let row=0;row<height;row++)for(let col=0;col<width;col++){const x=me===0?col:width-1-col,y=me===0?height-1-row:row,u=g.board.find(u=>u.x===x&&u.y===y);let pawn='';if(u){const [c,f]=lookup(u.card);if(c)pawn=`<div data-unit="${u.id}" class="pawn ${u.side===me?'':'red'}" title="${esc(c.name)}">${pawnArt(u,c,f,'unit'+u.id)}</div>`}
- tiles+=`<button class="tile ${row===0?'enemyzone':row===4?'allyzone':''} ${legal.has(x+','+y)?(selectedCard?.type==='spell'?'spell-target':'legal'):''}" data-x="${x}" data-y="${y}" aria-label="Casa ${col+1}, ${row+1}${u?', ataque '+u.atk+', vida '+u.hp:''}"><span class="coord">${String.fromCharCode(65+col)}${row+1}</span>${pawn}</button>`}
+ let tiles='';for(let row=0;row<height;row++)for(let col=0;col<width;col++){const x=me===0?col:width-1-col,y=me===0?height-1-row:row,u=g.board.find(u=>u.x===x&&u.y===y);let pawn='';if(u){const [c,f]=lookup(u.card);if(c)pawn=`<div data-unit="${u.id}" class="pawn ${u.side===me?'':'red'} ${u.frozen?'frozen-unit':''} ${u.poison?'poisoned-unit':''}" title="${esc(c.name)}">${pawnArt(u,c,f,'unit'+u.id)}</div>`}
+ tiles+=`<button class="tile ${row===0?'enemyzone':row===4?'allyzone':''} ${legal.has(x+','+y)?(selectedCard?.effect==='shieldSpell'?'legal':selectedCard?.type==='spell'?'spell-target':'legal'):''}" data-x="${x}" data-y="${y}" aria-label="Casa ${col+1}, ${row+1}${u?', ataque '+u.atk+', vida '+u.hp:''}"><span class="coord">${String.fromCharCode(65+col)}${row+1}</span>${pawn}</button>`}
  $('board').innerHTML=tiles;
  animateMovements($('board'),g,session?.token,event=>{
   const [c,f]=lookup(event.card);if(!c)return null;
@@ -122,13 +124,14 @@ function selectHand(i){
  const g=state?.game;if(!g)return;const c=g.players[g.side].hand[i];
  if(!c||g.turn!==g.side||g.winner!==null)return toast('Aguarde seu turno.');
  if(c.cost>g.players[g.side].mana)return toast('Runas insuficientes.');
- if(c.type==='spell'&&!g.targets?.length)return toast('Não há unidades inimigas para atingir.');
+ if(c.effect==='shieldSpell'&&!g.allyTargets?.length)return toast('Não há tropas aliadas.');
+ if(c.type==='spell'&&c.effect!=='shieldSpell'&&!g.targets?.length)return toast('Não há unidades inimigas para atingir.');
  selected=selected===i?-1:i;render();
 }
 $('board').onclick=e=>{
  const b=e.target.closest('[data-x]');if(!b||!state?.game)return;
  const x=Number(b.dataset.x),y=Number(b.dataset.y),g=state.game,c=g.players[g.side].hand[selected];
- const targets=c?.type==='spell'?g.targets:g.legal;
+ const targets=c?.effect==='shieldSpell'?g.allyTargets:c?.type==='spell'?g.targets:g.legal;
  if(selected>=0&&targets?.some(v=>v.x===x&&v.y===y)){action({type:'play',index:selected,x,y});return}
  const u=g.board.find(v=>v.x===x&&v.y===y);
  if(u){const [card,f]=lookup(u.card);if(card)previewCard(card,f,{unit:u});return}
