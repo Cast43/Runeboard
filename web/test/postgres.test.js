@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {PostgresRankedStore} from '../postgres-ranked.js';
+import {RankedStore} from '../ranked.js';
+test('PostgreSQL persists profiles and Elo across connections',{skip:!process.env.TEST_DATABASE_URL},async()=>{
+ const dir=mkdtempSync(path.join(os.tmpdir(),'runeboard-pg-'));
+ let db;
+ try{
+  const legacy=new RankedStore(dir),old=legacy.create();
+  db=await PostgresRankedStore.connect(process.env.TEST_DATABASE_URL,{legacyDir:dir});
+  assert.equal((await db.find(old.token)).elo,1000);
+  const a=await db.create(),b=await db.create();
+  const pa=await db.find(a.token),pb=await db.find(b.token);
+  assert.equal((await db.record(pa,pb,0,'test-match'))[0].delta,16);
+  assert.equal((await db.record(pa,pb,0,'test-match'))[0].delta,16);
+  assert.equal((await db.find(a.token)).wins,1);
+  await db.close();db=null;
+  db=await PostgresRankedStore.connect(process.env.TEST_DATABASE_URL,{legacyDir:dir});
+  assert.equal((await db.find(a.token)).elo,1016);
+  assert.equal((await db.find(b.token)).elo,984);
+  assert.equal((await db.find(a.token)).wins,1);
+  assert.equal(await db.find(a.profile.id),null);
+  assert.ok(!(await db.leaderboard()).some(p=>p.id===a.profile.id));
+  const claimed=await db.createAccount('pg-test@example.com','test-hash','Conta Teste',a.token);
+  assert.equal(claimed.id,a.profile.id);assert.equal(claimed.elo,1016);
+  const session=await db.createSession(claimed.id);
+  assert.equal((await db.findSession(session)).elo,1016);
+  assert.equal((await db.accountByEmail('pg-test@example.com')).password_hash,'test-hash');
+  assert.ok((await db.leaderboard()).some(p=>p.id===claimed.id));
+  const deck=await db.saveDeck(claimed.id,{name:'Ferro',faction:'iron',cards:['guard','knight']});
+  assert.equal((await db.listDecks(claimed.id))[0].id,deck.id);
+  assert.equal((await db.listDecks(b.profile.id)).length,0);
+  await db.saveDeck(claimed.id,{...deck,name:'Ferro 2'});
+  for(let i=1;i<20;i++)await db.saveDeck(claimed.id,{name:'Deck '+i,faction:'iron',cards:['guard']});
+  await assert.rejects(db.saveDeck(claimed.id,{name:'Extra',faction:'iron',cards:['guard']}));
+  await assert.rejects(db.deleteDeck(b.profile.id,deck.id));
+  await db.deleteDeck(claimed.id,deck.id);
+  await db.revokeSession(session);assert.equal(await db.findSession(session),null);
+  await assert.rejects(db.createAccount('pg-test@example.com','other-hash','Outra Conta'));
+ }finally{if(db)await db.close();rmSync(dir,{recursive:true,force:true})}
+});

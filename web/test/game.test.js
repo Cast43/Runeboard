@@ -6,3 +6,23 @@ test('summon validates turn, mana and placement',()=>{const g=createGame();asser
 test('turns advance and bot returns control',()=>{const g=createGame();endTurn(g,0);assert.equal(g.turn,1);botMove(g);assert.equal(g.turn,0);assert.equal(g.round,2);assert.equal(g.players[0].mana,4)});
 test('base damage and victory',()=>{const g=createGame();g.board=[{id:1,side:0,x:0,y:4,atk:4,hp:3}];g.players[1].hp=3;endTurn(g,0);assert.equal(g.winner,0);assert.throws(()=>endTurn(g,0))});
 test('all factions support play',()=>{for(const f of Object.keys(factions))assert.equal(createGame(f,f).players[0].faction,f)});
+import {validateDeck,starterDeck} from '../game.js';
+test('decks are faction-specific and contain at most 12 distinct cards',()=>{
+ const all=Object.values(factions).flatMap(f=>f.cards.map(c=>c.id));
+ assert.equal(new Set(all).size,all.length);
+ for(const f of Object.keys(factions)){
+  assert.equal(starterDeck(f).cards.length,12);
+  assert.equal(validateDeck(f,starterDeck(f).cards).length,12);
+ }
+ assert.throws(()=>validateDeck('iron',[]));
+ assert.throws(()=>validateDeck('iron',['guard','guard']));
+ assert.throws(()=>validateDeck('iron',['warden']));
+ assert.throws(()=>validateDeck('iron',[...starterDeck('iron').cards,'guard']));
+});
+test('custom games draw only the selected cards, even with a single-card deck',()=>{
+ const g=createGame('iron','wild',[['guard'],['warden','stag']]);
+ assert.equal(g.board.length,0);assert.deepEqual(g.players[0].hand,['guard']);
+ const cell=legalCells(g,0)[0];play(g,0,0,cell.x,cell.y);
+ assert.deepEqual(g.players[0].hand,['guard']);
+ endTurn(g,0);assert.ok(g.players[1].hand.every(id=>['warden','stag'].includes(id)));
+});
