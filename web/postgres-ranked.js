@@ -25,6 +25,12 @@ export class PostgresRankedStore {
     token_hash text PRIMARY KEY, player_id text NOT NULL REFERENCES runeboard_ranked_players(id),
     expires_at timestamptz NOT NULL
    )`);
+   await pool.query(`CREATE TABLE IF NOT EXISTS runeboard_decks (
+    id text PRIMARY KEY, player_id text NOT NULL REFERENCES runeboard_ranked_players(id),
+    name text NOT NULL, faction text NOT NULL, cards jsonb NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
+   )`);
+   await pool.query('CREATE INDEX IF NOT EXISTS runeboard_decks_player ON runeboard_decks (player_id)');
    await pool.query(`CREATE TABLE IF NOT EXISTS runeboard_ranked_results (
     id text PRIMARY KEY, player_a text NOT NULL REFERENCES runeboard_ranked_players(id),
     player_b text NOT NULL REFERENCES runeboard_ranked_players(id),
@@ -70,6 +76,34 @@ export class PostgresRankedStore {
    await client.query('COMMIT');return this.public(p);
   }catch(e){await client.query('ROLLBACK');if(e.code==='23505')throw Error('E-mail já cadastrado.');throw e}
   finally{client.release()}
+ }
+ async listDecks(id){
+  const {rows}=await this.pool.query('SELECT id,name,faction,cards FROM runeboard_decks WHERE player_id=$1 ORDER BY updated_at DESC,id',[id]);
+  return rows;
+ }
+ async saveDeck(id,deck){
+  const client=await this.pool.connect();
+  try{
+   await client.query('BEGIN');
+   const owner=await client.query('SELECT id FROM runeboard_ranked_players WHERE id=$1 FOR UPDATE',[id]);
+   if(!owner.rows.length)throw Error('Conta inválida.');
+   let result;
+   if(deck.id){
+    result=await client.query(`UPDATE runeboard_decks SET name=$3,faction=$4,cards=$5::jsonb,updated_at=now()
+     WHERE player_id=$1 AND id=$2 RETURNING id,name,faction,cards`,[id,deck.id,deck.name,deck.faction,JSON.stringify(deck.cards)]);
+    if(!result.rows.length)throw Error('Deck não encontrado.');
+   }else{
+    const count=await client.query('SELECT count(*)::int AS n FROM runeboard_decks WHERE player_id=$1',[id]);
+    if(count.rows[0].n>=20)throw Error('Limite de 20 decks atingido.');
+    result=await client.query(`INSERT INTO runeboard_decks (id,player_id,name,faction,cards)
+     VALUES ($1,$2,$3,$4,$5::jsonb) RETURNING id,name,faction,cards`,[newSecret(),id,deck.name,deck.faction,JSON.stringify(deck.cards)]);
+   }
+   await client.query('COMMIT');return result.rows[0];
+  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+ }
+ async deleteDeck(id,deckId){
+  const result=await this.pool.query('DELETE FROM runeboard_decks WHERE player_id=$1 AND id=$2',[id,deckId]);
+  if(!result.rowCount)throw Error('Deck não encontrado.');
  }
  async accountByEmail(email){
   const {rows}=await this.pool.query('SELECT id,name,elo,wins,losses,password_hash FROM runeboard_ranked_players WHERE email=$1',[email]);

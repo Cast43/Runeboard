@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {randomBytes,randomInt} from 'node:crypto';
-import {factions,createGame,play,endTurn,botMove,view} from './game.js';
+import {factions,createGame,play,endTurn,botMove,view,validateDeck,starterDeck} from './game.js';
 import {RankedStore,matchQueue} from './ranked.js';
 import {PostgresRankedStore} from './postgres-ranked.js';
 import {normalizeEmail,validatePassword,validateName,passwordHash,verifyPassword} from './account-security.js';
@@ -23,6 +23,22 @@ async function rankedPlayer(req){
  if(!p)throw Error('Entre na sua conta para jogar.');
  return p;
 }
+async function resolveDeck(player,body){
+ if(body.deckId!==undefined){
+  if(typeof body.deckId!=='string')throw Error('Deck inválido.');
+  if(body.deckId.startsWith('starter:'))return starterDeck(body.deckId.slice(8));
+  const deck=(await store().listDecks(player.id)).find(d=>d.id===body.deckId);
+  if(!deck)throw Error('Deck não encontrado.');
+  validateDeck(deck.faction,deck.cards);return deck;
+ }
+ return starterDeck(faction(body.faction||'iron'));
+}
+function deckInput(b){
+ const name=typeof b.name==='string'?b.name.trim():'';
+ if(name.length<1||name.length>40||/[\x00-\x1f]/.test(name))throw Error('O nome do deck deve ter de 1 a 40 caracteres.');
+ if(b.id!==undefined&&(typeof b.id!=='string'||!/^[a-f0-9]{48}$/.test(b.id)))throw Error('Deck inválido.');
+ return {...(b.id?{id:b.id}:{}),name,faction:b.faction,cards:validateDeck(b.faction,b.cards)};
+}
 async function finishRanked(r){
  if(r.mode!=='ranked'||r.result||r.game.winner===null)return;
  // All concurrent requests share the same settlement transaction.
@@ -39,7 +55,7 @@ function pairRanked(){
  for(const pair of matchQueue(queue)){
   const [a,b]=randomInt(2)?pair:[pair[1],pair[0]];
   let id;do{id=code()}while(rooms.has(id));
-  const r={code:id,mode:'ranked',matchId:token(),tokens:[token(),token()],owners:[a.id,b.id],profiles:[a.profile,b.profile],updated:Date.now(),lastMove:Date.now(),game:createGame(a.faction,b.faction)};
+  const r={code:id,mode:'ranked',matchId:token(),tokens:[token(),token()],owners:[a.id,b.id],profiles:[a.profile,b.profile],updated:Date.now(),lastMove:Date.now(),game:createGame(a.deck.faction,b.deck.faction,[a.deck.cards,b.deck.cards])};
   rooms.set(id,r);rankedRooms.set(a.id,id);rankedRooms.set(b.id,id);
  }
 }
@@ -112,22 +128,33 @@ export function makeServer(){return http.createServer(async(req,res)=>{try{
   if(req.method==='GET'&&url.pathname==='/api/auth/me')return send(res,200,store().public(await rankedPlayer(req)));
   if(req.method==='GET'&&url.pathname==='/api/leaderboard')return send(res,200,await store().leaderboard());
   if(req.method==='GET'&&url.pathname==='/api/profile')return send(res,200,store().public(await rankedPlayer(req)));
+  if(url.pathname==='/api/decks'){
+   const p=await rankedPlayer(req);
+   if(req.method==='GET')return send(res,200,await store().listDecks(p.id));
+   if(req.method==='POST')return send(res,200,await store().saveDeck(p.id,deckInput(await body(req))));
+   return send(res,405,{error:'Método inválido.'});
+  }
+  if(req.method==='DELETE'&&url.pathname.startsWith('/api/decks/')){
+   const p=await rankedPlayer(req),id=url.pathname.slice('/api/decks/'.length);
+   if(!/^[a-f0-9]{48}$/.test(id))throw Error('Deck inválido.');
+   await store().deleteDeck(p.id,id);return send(res,200,{ok:true});
+  }
   if(url.pathname==='/api/queue'){
    const p=await rankedPlayer(req);
    if(req.method==='GET'){const q=queue.get(p.id);if(q)q.seen=Date.now();pairRanked();return send(res,200,queueView(p))}
    if(req.method==='POST'){
-    const b=await body(req),f=faction(b.faction||'iron');
+    const b=await body(req),deck=await resolveDeck(p,b);
     const current=queueView(p);
     if(current.status==='matched'&&current.game.winner===null)return send(res,200,current);
     rankedRooms.delete(p.id);
-    if(!queue.has(p.id))queue.set(p.id,{id:p.id,profile:p,elo:p.elo,faction:f,joined:Date.now(),seen:Date.now()});
+    if(!queue.has(p.id))queue.set(p.id,{id:p.id,profile:p,elo:p.elo,deck,joined:Date.now(),seen:Date.now()});
     pairRanked();return send(res,200,queueView(p));
    }
    if(req.method==='DELETE'){queue.delete(p.id);return send(res,200,queueView(p))}
    return send(res,405,{error:'Método inválido.'});
   }
-  if(req.method==='POST'&&url.pathname==='/api/rooms'){const player=await rankedPlayer(req);const b=await body(req);const f=faction(b.faction||'iron');const mode=b.mode==='online'?'online':'practice';let id;do{id=code()}while(rooms.has(id));const t=token();const r={code:id,mode,tokens:[t],owners:[player.id],faction:f,updated:Date.now(),game:mode==='practice'?createGame(f,Object.keys(factions).find(k=>k!==f)):null};rooms.set(id,r);return send(res,201,{token:t,...snapshot(r,0)})}
-  if(req.method==='POST'&&url.pathname==='/api/join'){const player=await rankedPlayer(req);const b=await body(req);const f=faction(b.faction||'wild');const r=rooms.get(String(b.code||'').trim().toUpperCase());if(!r||r.mode!=='online'||r.tokens.length!==1)throw Error('Sala indisponível. Confira o código.');if(r.owners.includes(player.id))throw Error('Entre com outra conta para jogar com um amigo.');const t=token();r.tokens.push(t);r.owners.push(player.id);r.game=createGame(r.faction,f);r.updated=Date.now();return send(res,200,{token:t,...snapshot(r,1)})}
+  if(req.method==='POST'&&url.pathname==='/api/rooms'){const player=await rankedPlayer(req);const b=await body(req),deck=await resolveDeck(player,b),f=deck.faction;const mode=b.mode==='online'?'online':'practice';let id;do{id=code()}while(rooms.has(id));const t=token();const r={code:id,mode,tokens:[t],owners:[player.id],deck,faction:f,updated:Date.now(),game:mode==='practice'?createGame(f,Object.keys(factions).find(k=>k!==f),[deck.cards,starterDeck(Object.keys(factions).find(k=>k!==f)).cards]):null};rooms.set(id,r);return send(res,201,{token:t,...snapshot(r,0)})}
+  if(req.method==='POST'&&url.pathname==='/api/join'){const player=await rankedPlayer(req);const b=await body(req),deck=await resolveDeck(player,{...b,faction:b.faction||'wild'}),f=deck.faction;const r=rooms.get(String(b.code||'').trim().toUpperCase());if(!r||r.mode!=='online'||r.tokens.length!==1)throw Error('Sala indisponível. Confira o código.');if(r.owners.includes(player.id))throw Error('Entre com outra conta para jogar com um amigo.');const t=token();r.tokens.push(t);r.owners.push(player.id);r.game=createGame(r.faction,f,[r.deck.cards,deck.cards]);r.updated=Date.now();return send(res,200,{token:t,...snapshot(r,1)})}
   const [r,side]=await identity(req);
   if(req.method==='GET'&&url.pathname==='/api/state'){
    if(r.mode==='ranked'&&r.game.winner!==null)await finishRanked(r);

@@ -44,6 +44,14 @@ No itch.io, crie um projeto do tipo **HTML**, envie o ZIP e marque a opção par
 
 O ZIP inclui apenas os arquivos do cliente. O processo Node.js deve continuar ativo na hospedagem externa. Para partidas públicas em escala, ainda são necessários limites de requisições, persistência e observabilidade.
 
+## Decks
+
+Cada conta pode salvar até 20 decks personalizados. Cada deck contém de 1 a 12 cartas diferentes de uma única facção. As três facções têm 12 cartas exclusivas cada. Os decks iniciais ficam disponíveis para jogar ou copiar e personalizar, sem ocupar os 20 espaços.
+
+Em **Decks**, crie, edite, selecione ou exclua seus decks. O deck escolhido é usado no treino, nas salas e na fila ranqueada. A partida usa uma cópia do deck no momento da entrada, então edições posteriores não alteram uma partida em andamento. As cartas jogadas entram no descarte e são embaralhadas novamente quando o monte acaba.
+
+Os decks personalizados são associados à conta no PostgreSQL. No desenvolvimento sem banco, são salvos no arquivo local de dados.
+
 ## Fila ranqueada e Elo
 
 É necessário criar uma conta com nome de jogador, e-mail e senha para jogar, inclusive no treino e nas salas privadas. Entre com a mesma conta em outro dispositivo para acessar o mesmo Elo. As senhas são armazenadas com scrypt e sal individual. As sessões expiram após 30 dias e podem ser encerradas pelo botão Sair da conta. Esta versão ainda não envia e-mails de verificação ou recuperação de senha.

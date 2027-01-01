@@ -25,15 +25,63 @@ export const factions = {
     {id:'icev',name:'Vanguarda Boreal',cost:4,atk:5,hp:3,art:'knight',desc:'Ofensiva glacial.'}
   ]}
 };
+// Each faction owns its cards. Decks contain distinct cards from one faction.
+factions.iron.cards.push(
+ {id:'forge',name:'Ferreiro de Guerra',cost:3,atk:3,hp:4,art:'guard',desc:'Uma armadura reforçada da Legião.'},
+ {id:'scout',name:'Batedor de Aço',cost:2,atk:3,hp:1,art:'archer',desc:'Uma unidade leve de ataque.'},
+ {id:'bulwark',name:'Bastião Imperial',cost:4,atk:2,hp:7,art:'golem',desc:'Segura a linha de frente.'},
+ {id:'marshal',name:'Marechal Rúnico',cost:6,atk:6,hp:5,art:'knight',desc:'A força de comando da Legião.'},
+ {id:'militia',name:'Milícia de Ferro',cost:1,atk:2,hp:1,art:'guard',desc:'Soldados de mobilização rápida.'},
+ {id:'ballista',name:'Artilheiro Solar',cost:4,atk:6,hp:2,art:'archer',desc:'Um atacante de alto dano.'}
+);
+factions.wild.cards.push(
+ {id:'bark',name:'Casca Ancestral',cost:4,atk:2,hp:7,art:'golem',desc:'Uma defesa de madeira antiga.'},
+ {id:'fox',name:'Raposa Errante',cost:1,atk:2,hp:1,art:'knight',desc:'Uma investida veloz.'},
+ {id:'thorn',name:'Arqueiro dos Espinhos',cost:4,atk:6,hp:2,art:'archer',desc:'Espinhos afiados atingem o inimigo.'},
+ {id:'druid',name:'Druida da Copa',cost:6,atk:6,hp:5,art:'guard',desc:'Um poderoso guardião da floresta.'},
+ {id:'moth',name:'Caçador Crepuscular',cost:2,atk:3,hp:1,art:'archer',desc:'Um ataque rápido nas sombras.'},
+ {id:'root',name:'Raiz de Ferro',cost:3,atk:3,hp:4,art:'golem',desc:'Raízes resistentes sustentam a frente.'}
+);
+factions.frost.cards.push(
+ {id:'rime',name:'Bastião de Geada',cost:4,atk:2,hp:7,art:'golem',desc:'Uma defesa esculpida no gelo.'},
+ {id:'shard',name:'Lâmina de Cristal',cost:1,atk:2,hp:1,art:'knight',desc:'Uma unidade ligeira de cristal.'},
+ {id:'hail',name:'Arqueiro da Saraiva',cost:4,atk:6,hp:2,art:'archer',desc:'Dispara estilhaços de gelo.'},
+ {id:'queen',name:'Sentinela Boreal',cost:6,atk:6,hp:5,art:'guard',desc:'Uma sentinela de grande poder.'},
+ {id:'mist',name:'Patrulha da Névoa',cost:2,atk:3,hp:1,art:'archer',desc:'Ataca sob a cobertura da névoa.'},
+ {id:'crag',name:'Guardião da Geleira',cost:3,atk:3,hp:4,art:'golem',desc:'Resiste ao avanço adversário.'}
+);
+export function validateDeck(faction,ids){
+ if(!Object.hasOwn(factions,faction)||!Array.isArray(ids)||ids.length<1||ids.length>12||
+  new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!factions[faction].cards.some(c=>c.id===id)))
+  throw Error('Escolha de 1 a 12 cartas diferentes da mesma facção.');
+ return [...ids];
+}
+export function starterDeck(faction){
+ if(!Object.hasOwn(factions,faction))throw Error('Facção inválida.');
+ return {id:'starter:'+faction,name:'Inicial · '+factions[faction].name,faction,cards:factions[faction].cards.map(c=>c.id)};
+}
 const shuffle = a => {for(let i=a.length-1;i>0;i--){const j=randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
-function player(faction){const deck=shuffle([...factions[faction].cards,...factions[faction].cards].map(c=>c.id));const hand=factions[faction].cards.slice(0,4).map(c=>c.id); for(const id of hand)deck.splice(deck.indexOf(id),1); return {faction,hp:20,mana:0,turns:0,deck,hand}}
-function draw(p){if(!p.deck.length) p.deck=shuffle([...factions[p.faction].cards,...factions[p.faction].cards].map(c=>c.id));p.hand.push(p.deck.pop())}
+function player(faction,selected){
+ if(selected){
+  const cards=validateDeck(faction,selected),deck=shuffle([...cards]);
+  return {faction,hp:20,mana:0,turns:0,deck,hand:[],discard:[],custom:true,handLimit:Math.min(4,cards.length)};
+ }
+ const deck=shuffle([...factions[faction].cards,...factions[faction].cards].map(c=>c.id));const hand=factions[faction].cards.slice(0,4).map(c=>c.id);
+ for(const id of hand)deck.splice(deck.indexOf(id),1);return {faction,hp:20,mana:0,turns:0,deck,hand};
+}
+function draw(p){
+ if(!p.deck.length){
+  if(p.custom)p.deck=shuffle(p.discard.splice(0));
+  else p.deck=shuffle([...factions[p.faction].cards,...factions[p.faction].cards].map(c=>c.id));
+ }
+ if(p.deck.length)p.hand.push(p.deck.pop());
+}
 export function cardFor(p,id){return factions[p.faction].cards.find(c=>c.id===id)}
 function log(g,message,kind='info'){g.log.unshift({message,kind});g.log=g.log.slice(0,30)}
-function begin(g){const p=g.players[g.turn];p.turns++;p.mana=Math.min(8,2+p.turns);while(p.hand.length<4)draw(p);log(g,`Turno de ${g.turn===0?'Azul':'Vermelho'} · ${p.mana} de mana`,'turn')}
-export function createGame(f1='iron',f2='wild'){const g={players:[player(f1),player(f2)],board:[],turn:0,round:1,winner:null,log:[],nextId:1};for(const side of [0,1]){for(const [x,idx] of [[1,0],[3,1]]){const c=factions[g.players[side].faction].cards[idx];g.board.push({id:g.nextId++,card:c.id,side,x,y:side===0?1:3,hp:c.hp,atk:c.atk})}}log(g,'Exércitos posicionados no campo.','info');begin(g);return g}
+function begin(g){const p=g.players[g.turn];p.turns++;p.mana=Math.min(8,2+p.turns);while(p.hand.length<(p.handLimit||4)){const before=p.hand.length;draw(p);if(p.hand.length===before)break;}log(g,`Turno de ${g.turn===0?'Azul':'Vermelho'} · ${p.mana} de mana`,'turn')}
+export function createGame(f1='iron',f2='wild',decks=null){const g={players:[player(f1,decks?.[0]),player(f2,decks?.[1])],board:[],turn:0,round:1,winner:null,log:[],nextId:1};if(!decks)for(const side of [0,1]){for(const [x,idx] of [[1,0],[3,1]]){const c=factions[g.players[side].faction].cards[idx];g.board.push({id:g.nextId++,card:c.id,side,x,y:side===0?1:3,hp:c.hp,atk:c.atk})}}log(g,decks?'Campo preparado.':'Exércitos posicionados no campo.','info');begin(g);return g}
 export function legalCells(g,side){const own=g.board.filter(u=>u.side===side);const frontier=own.length?(side===0?Math.max(...own.map(u=>u.y)):Math.min(...own.map(u=>u.y))):(side===0?0:4);const limit=side===0?Math.min(frontier,3):Math.max(frontier,1);const cells=[];for(let y=0;y<5;y++)for(let x=0;x<5;x++)if((side===0?y<=limit:y>=limit)&&!g.board.some(u=>u.x===x&&u.y===y))cells.push({x,y});return cells}
-export function play(g,side,index,x,y){if(g.winner!==null||g.turn!==side)throw Error('Aguarde seu turno.');const p=g.players[side];if(!Number.isInteger(index)||index<0||index>=p.hand.length)throw Error('Carta inválida.');const c=cardFor(p,p.hand[index]);if(p.mana<c.cost)throw Error('Mana insuficiente.');if(!Number.isInteger(x)||!Number.isInteger(y)||!legalCells(g,side).some(v=>v.x===x&&v.y===y))throw Error('Casa inválida.');p.mana-=c.cost;p.hand.splice(index,1);draw(p);g.board.push({id:g.nextId++,card:c.id,side,x,y,hp:c.hp,atk:c.atk});log(g,`${side===0?'Azul':'Vermelho'} invocou ${c.name}`,'play')}
+export function play(g,side,index,x,y){if(g.winner!==null||g.turn!==side)throw Error('Aguarde seu turno.');const p=g.players[side];if(!Number.isInteger(index)||index<0||index>=p.hand.length)throw Error('Carta inválida.');const c=cardFor(p,p.hand[index]);if(p.mana<c.cost)throw Error('Mana insuficiente.');if(!Number.isInteger(x)||!Number.isInteger(y)||!legalCells(g,side).some(v=>v.x===x&&v.y===y))throw Error('Casa inválida.');p.mana-=c.cost;p.hand.splice(index,1);if(p.custom)p.discard.push(c.id);draw(p);g.board.push({id:g.nextId++,card:c.id,side,x,y,hp:c.hp,atk:c.atk});log(g,`${side===0?'Azul':'Vermelho'} invocou ${c.name}`,'play')}
 export function endTurn(g,side){if(g.winner!==null||g.turn!==side)throw Error('Aguarde seu turno.');
  const enemy=1-side,dir=side===0?1:-1;
  // Units advance at the end of their owner's turn, furthest first.

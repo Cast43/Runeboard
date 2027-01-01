@@ -33,6 +33,19 @@ export class RankedStore {
   if(!p){const key=digest(newSecret());p={id:newSecret(),elo:1000,wins:0,losses:0};this.players[key]=p;}
   Object.assign(p,{email,passwordHash,name,sessions:{}});this.save();return this.public(p);
  }
+ async listDecks(id){return [...(Object.values(this.players).find(p=>p.id===id)?.decks||[])]}
+ async saveDeck(id,deck){
+  const p=Object.values(this.players).find(p=>p.id===id);if(!p)throw Error('Conta inválida.');
+  p.decks??=[];
+  if(deck.id){const i=p.decks.findIndex(d=>d.id===deck.id);if(i<0)throw Error('Deck não encontrado.');p.decks[i]={...deck};}
+  else{if(p.decks.length>=20)throw Error('Limite de 20 decks atingido.');deck={...deck,id:newSecret()};p.decks.push(deck);}
+  this.save();return deck;
+ }
+ async deleteDeck(id,deckId){
+  const p=Object.values(this.players).find(p=>p.id===id);if(!p)throw Error('Conta inválida.');
+  const i=p.decks?.findIndex(d=>d.id===deckId)??-1;if(i<0)throw Error('Deck não encontrado.');
+  p.decks.splice(i,1);this.save();
+ }
  async accountByEmail(email){return Object.values(this.players).find(p=>p.email===email)||null}
  async createSession(id){
   const p=Object.values(this.players).find(p=>p.id===id&&p.email);if(!p)throw Error('Conta inválida.');
