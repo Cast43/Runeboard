@@ -61,7 +61,7 @@ function factionOf(id){return catalog[id]||catalog.iron}
 function lookup(id){for(const [f,v] of Object.entries(catalog)){const c=v.cards.find(c=>c.id===id);if(c)return [c,f]}return [null,'iron']}
 function cardHTML(c,f,i,selectable=true){if(catalog.neutral?.cards.some(v=>v.id===c.id))f='neutral';return `<button class="card ${selectable&&selected===i?'selected':''}" data-preview="${esc(c.id)}" ${selectable?'data-card="'+i+'"':''} aria-label="${esc(c.name)}, custo ${c.cost}"><div class="cardart">${art(c.art,f,'card'+i+f)}</div><span class="cost">${c.cost}</span><div class="cardbody"><div class="cardname">${esc(c.name)}</div><div class="stats">${c.type==='spell'?'<span class="atk">✦ '+c.damage+' dano</span>':'<span class="atk">⚔ '+c.atk+' ataque</span><span class="hp">♥ '+c.hp+' vida</span>'}</div><p class="card-desc">${esc(c.desc||'')}</p></div></button>`}
 function pawnArt(u,c,f,uid){
- const health=Math.max(0,Math.min(100,100*u.hp/c.hp));
+ const health=Math.max(0,Math.min(100,100*u.hp/(u.maxHp??c.hp)));
  return '<span class="pawn-art">'+art(c.art,f,uid)+'</span>'+
   '<span class="pawn-healthbar" aria-hidden="true"><i style="width:'+health+'%"></i></span>'+
   '<span class="pawn-stats" aria-hidden="true"><b class="pawn-attack">⚔ '+u.atk+'</b><b class="pawn-hp">♥ '+u.hp+'</b></span>';
@@ -71,10 +71,10 @@ function previewCard(c,f,{unit=null}={}){
  const dialog=$('cardpreview'),faction=factionOf(f);
  const stats=c.type==='spell'
   ?'<span class="preview-damage">✦ '+c.damage+' de dano</span>'
-  :'<span class="preview-attack">⚔ '+(unit?.atk??c.atk)+' de ataque</span><span class="preview-hp">♥ '+(unit?unit.hp+' / '+c.hp:c.hp)+' de vida</span>';
- const detail=c.type==='spell'?'Escolha uma unidade inimiga no campo para causar o dano indicado.':
+  :'<span class="preview-attack">⚔ '+(unit?.atk??c.atk)+' de ataque</span><span class="preview-hp">♥ '+(unit?unit.hp+' / '+(unit.maxHp??c.hp):c.hp)+' de vida</span>';
+ const detail=c.effect?'Efeito de invocação. '+c.desc+' Depois de ativar o efeito, a tropa resolve o combate adjacente ou avança uma casa.':c.type==='spell'?'Escolha uma unidade inimiga no campo para causar o dano indicado.':
   'Avança uma casa ao ser invocada e no início de cada turno do seu dono. Ao ser invocada ao lado de um inimigo, ou ao encontrar um inimigo no caminho, as duas unidades trocam dano. Se a atacante sobreviver e derrotar a inimiga, ocupa a casa dela. Ao alcançar a base inimiga, causa dano igual ao seu ataque.';
- const status=unit?'<p class="preview-status">'+(unit.side===state?.game?.side?'Tropa aliada':'Tropa inimiga')+' · '+(unit.hp===c.hp?'Vida completa':'Vida atual '+unit.hp+' de '+c.hp)+'</p>':'';
+ const status=unit?'<p class="preview-status">'+(unit.side===state?.game?.side?'Tropa aliada':'Tropa inimiga')+' · '+(unit.hp===(unit.maxHp??c.hp)?'Vida completa':'Vida atual '+unit.hp+' de '+(unit.maxHp??c.hp))+'</p>':'';
  $('previewcontent').innerHTML='<div class="preview-art">'+art(c.art,f,'preview'+(++previewNumber))+'</div>'+
   '<div class="preview-body"><div class="eyebrow">'+esc(faction.name)+'</div><h2 id="previewtitle">'+esc(c.name)+'</h2>'+
   '<div class="preview-stats"><span class="preview-cost">◆ '+c.cost+' de mana</span>'+stats+'</div>'+
