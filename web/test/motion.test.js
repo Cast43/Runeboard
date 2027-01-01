@@ -28,3 +28,24 @@ test('surviving attackers return to their square and base attacks leave the boar
  assert.equal(base.kind,'base');assert.equal(base.end,null);
  assert.deepEqual(base.to,{x:2,y:5});
 });
+import {movementTiming} from '../public/motion.js';
+test('spell kills publish a death at the target square',()=>{
+ const g=createGame('iron','wild',[starterDeck('iron').cards.slice(0,6),starterDeck('wild').cards.slice(0,6)]);
+ g.players[0].hand=['spark'];g.players[0].mana=3;
+ g.board=[{id:90,card:'warden',side:1,x:2,y:3,atk:2,hp:2}];
+ play(g,0,0,2,3);
+ const e=g.motions.at(-1);
+ assert.equal(e.kind,'death');assert.equal(e.id,90);assert.equal(e.hp,0);
+ assert.deepEqual(movementTiming([e]).path,[{x:2,y:3}]);
+ assert.equal(movementTiming([e]).duration,540);
+});
+test('combat publishes both deaths after the attack',()=>{
+ const g=createGame();g.turn=1;
+ g.board=[{id:80,card:'guard',side:0,x:1,y:1,atk:3,hp:2},{id:81,card:'warden',side:1,x:1,y:2,atk:2,hp:3}];
+ endTurn(g,1);
+ const events=g.motions.slice(-3);
+ assert.deepEqual(events.map(e=>e.kind),['attack','death','death']);
+ assert.equal(events[1].delay,280);
+ assert.equal(movementTiming([events[0],events[2]]).duration,960);
+ assert.equal(g.board.length,0);
+});
