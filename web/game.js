@@ -96,9 +96,9 @@ function draw(p){
 export function cardFor(p,id){return factions[p.faction].cards.find(c=>c.id===id)||neutralCards.find(c=>c.id===id)}
 function log(g,message,kind='info'){g.log.unshift({message,kind});g.log=g.log.slice(0,30)}
 function begin(g){
- const p=g.players[g.turn];p.turns++;p.mana=Math.min(8,2+p.turns);
+ const p=g.players[g.turn];p.turns++;p.mana=Math.min(9,2+p.turns);
  while(p.hand.length<(p.handLimit||4)){const before=p.hand.length;draw(p);if(p.hand.length===before)break;}
- log(g,`Turno de ${g.turn===0?'Azul':'Vermelho'} · ${p.mana} de mana`,'turn');
+ log(g,`Turno de ${g.turn===0?'Azul':'Vermelho'} · ${p.mana} de runas`,'turn');
  advanceUnits(g,g.turn);
 }
 export function createGame(f1='iron',f2='wild',decks=null){const g={players:[player(f1,decks?.[0]),player(f2,decks?.[1])],board:[],turn:0,round:1,winner:null,log:[],nextId:1,motionSeq:0,motions:[]};if(!decks)for(const side of [0,1]){for(const [x,idx] of [[1,0],[3,1]]){const c=factions[g.players[side].faction].cards[idx];g.board.push({id:g.nextId++,card:c.id,side,x,y:side===0?1:3,hp:c.hp,atk:c.atk})}}log(g,decks?'Campo preparado.':'Exércitos posicionados no campo.','info');begin(g);return g}
@@ -112,7 +112,7 @@ export function play(g,side,index,x,y){
  if(!Number.isInteger(index)||index<0||index>=p.hand.length)throw Error('Carta inválida.');
  const c=cardFor(p,p.hand[index]);
  if(!c)throw Error('Carta inválida.');
- if(p.mana<c.cost)throw Error('Mana insuficiente.');
+ if(p.mana<c.cost)throw Error('Runas insuficientes.');
  const cells=c.type==='spell'?spellTargets(g,side):legalCells(g,side);
  if(!Number.isInteger(x)||!Number.isInteger(y)||!cells.some(v=>v.x===x&&v.y===y))throw Error('Casa inválida.');
  p.mana-=c.cost;p.hand.splice(index,1);
@@ -224,4 +224,4 @@ export function botMove(g){
  }
  endTurn(g,1);
 }
-export function view(g,side){return {width:MAP_WIDTH,height:MAP_HEIGHT,side,turn:g.turn,round:g.round,winner:g.winner,board:g.board,log:g.log,motionSeq:g.motionSeq||0,motions:g.motions||[],targets:g.turn===side&&g.winner===null?spellTargets(g,side):[],legal:g.turn===side&&g.winner===null?legalCells(g,side):[],players:g.players.map((p,i)=>({faction:p.faction,hp:p.hp,mana:p.mana,turns:p.turns,deckCount:p.deck.length,handCount:p.hand.length,...(i===side?{hand:p.hand.map(id=>cardFor(p,id))}:{})}))}}
+export function view(g,side){return {width:MAP_WIDTH,height:MAP_HEIGHT,side,turn:g.turn,round:g.round,winner:g.winner,board:g.board,log:g.log,motionSeq:g.motionSeq||0,motions:g.motions||[],targets:g.turn===side&&g.winner===null?spellTargets(g,side):[],legal:g.turn===side&&g.winner===null?legalCells(g,side):[],players:g.players.map((p,i)=>({faction:p.faction,hp:p.hp,mana:p.mana,runes:p.mana,maxRunes:p.turns?Math.min(9,2+p.turns):0,turns:p.turns,deckCount:p.deck.length,handCount:p.hand.length,...(i===side?{hand:p.hand.map(id=>cardFor(p,id))}:{})}))}}
