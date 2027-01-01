@@ -1,8 +1,10 @@
 // The server supplies the path of each unit so both players see the same movement.
 export function movementPath(events){
  if(!events.length)return [];
- const path=[events[0].from];
- for(const event of events){
+ const moves=events.filter(e=>e.kind!=='death');
+ if(!moves.length)return [events[0].from];
+ const path=[moves[0].from];
+ for(const event of moves){
   const last=path[path.length-1];
   if(last.x!==event.from.x||last.y!==event.from.y)path.push(event.from);
   path.push(event.to);
@@ -10,6 +12,12 @@ export function movementPath(events){
    path.push(event.from);
  }
  return path;
+}
+export function movementTiming(events){
+ const path=movementPath(events),death=events.find(e=>e.kind==='death');
+ const travel=Math.max(0,path.length-1)*420;
+ const delay=death?.delay||0;
+ return {path,death,travel,delay,duration:Math.max(1,travel+delay+(death?540:0))};
 }
 
 let gameKey=null,seen=0;
@@ -55,16 +63,16 @@ export function animateMovements(board,game,key,makeGhost){
   for(const [id,events] of groups){
    const old=flights.get(id);
    const list=old?[...old.events,...events]:events;
-   const path=movementPath(list);
-   flights.set(id,{events:list,started:now,duration:Math.min(1800,Math.max(420,(path.length-1)*420))});
+   const {duration}=movementTiming(list);
+   flights.set(id,{events:list,started:now,duration});
   }
  }
  seen=seq;
  if(reduced)return;
  const bounds=board.getBoundingClientRect();
  for(const [id,f] of flights){
-  const path=movementPath(f.events);
-  if(path.length<2||!board.clientWidth){flights.delete(id);continue}
+  const {path,death,travel,delay,duration}=movementTiming(f.events);
+  if((path.length<2&&!death)||!board.clientWidth){flights.delete(id);continue}
   const ghost=makeGhost(f.events[0]);
   if(!ghost||typeof ghost.animate!=='function'){flights.delete(id);continue}
   const first=center(board,path[0]);
@@ -78,11 +86,17 @@ export function animateMovements(board,game,key,makeGhost){
   board.appendChild(ghost);
   const target=board.querySelector(`[data-unit="${id}"]`);
   if(target)target.style.visibility='hidden';
-  const frames=path.map(p=>{
-   const c=center(board,p);
-   return {transform:`translate(${c.x-first.x}px,${c.y-first.y}px)`};
-  });
-  const animation=ghost.animate(frames,{duration:f.duration,easing:'cubic-bezier(.25,.65,.3,1)',fill:'both'});
+  const translate=p=>{const c=center(board,p);return `translate(${c.x-first.x}px,${c.y-first.y}px)`};
+  const frames=path.map((p,i)=>({transform:translate(p),offset:duration?i*420/duration:0}));
+  if(death){
+   const end=translate(path[path.length-1]);
+   if(delay)frames.push({transform:end,offset:(travel+delay)/duration});
+   frames.push({transform:end+' scale(1.15)',filter:'brightness(2.5)',opacity:1,offset:(travel+delay+100)/duration});
+   frames.push({transform:end+' rotate(18deg) scale(.35)',filter:'brightness(.65)',opacity:0,offset:1});
+   ghost.classList.add('dying-unit');
+   ghost.style.setProperty('--death-delay',(travel+delay-(now-f.started))+'ms');
+  }
+  const animation=ghost.animate(frames,{duration:f.duration,easing:'linear',fill:'both'});
   animation.currentTime=Math.max(0,now-f.started);
   Object.assign(f,{animation,ghost,target});
   animation.finished.then(()=>{
