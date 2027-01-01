@@ -90,6 +90,21 @@ ability('wild','druid',{leech:true,desc:'Recupera 1 de vida quando o veneno caus
 ability('wild','root',{growth:true,desc:'Ganha +1 de ataque quando um inimigo envenenado morre.'});
 ability('wild','moth',{type:'spell',effect:'poisonSpell',cost:2,desc:'Envenena uma tropa inimiga por 3 turnos.'});
 ability('wild','thorn',{type:'spell',effect:'poisonAdjacentSpell',cost:4,desc:'Envenena o alvo e os inimigos adjacentes.'});
+factions.asgard={name:'Herdeiros de Asgard',color:'#d4adf1',cards:[
+ {id:'berserker',name:'Berserker de Skald',cost:3,atk:3,hp:3,art:'knight',survive:'rage',desc:'Ao sobreviver a um combate, ganha +2 de ataque.'},
+ {id:'jotun',name:'Guerreiro de Jotun',cost:4,atk:2,hp:6,art:'golem',survive:'heal',desc:'Ao sobreviver a um combate, recupera 2 de vida.'},
+ {id:'herald',name:'Arauto de Odin',cost:5,atk:3,hp:5,art:'guard',survive:'summon',desc:'Ao sobreviver a um combate, invoca um Recruta 1/1 adjacente.'},
+ {id:'valkyrie',name:'Caçador de Valkírias',cost:3,atk:3,hp:2,art:'archer',survive:'strike',desc:'Ao sobreviver, causa 2 de dano a outro inimigo aleatório.'},
+ {id:'ulf',name:'Ulfhednar',cost:4,atk:3,hp:4,art:'knight',survive:'frenzy',desc:'Ao sobreviver, ganha +1 de ataque, até três vezes.'},
+ {id:'champion',name:'Campeão de Thor',cost:7,atk:4,hp:7,art:'golem',survive:'storm',desc:'Ao sobreviver, causa 1 de dano aos inimigos adjacentes.'},
+ {id:'laststand',name:'Guerreiro do Último Suspiro',cost:3,atk:2,hp:4,art:'guard',lastStand:true,desc:'Ao ficar com 1 de vida, ganha +3 de ataque uma vez.'},
+ {id:'bloodsworn',name:'Juramentado de Sangue',cost:4,atk:3,hp:4,art:'knight',killHeal:true,desc:'Ao derrotar um inimigo em combate, recupera 1 de vida.'},
+ {id:'chain',name:'Cadeia de Raios',cost:4,type:'spell',effect:'chain',damage:2,art:'spell',desc:'Causa 2 de dano ao alvo e 1 aos inimigos adjacentes a ele.'},
+ {id:'hammer',name:'Martelo de Thor',cost:5,type:'spell',damage:4,art:'spell',desc:'Causa 4 de dano a uma tropa inimiga.'},
+ {id:'asgardrage',name:'Fúria de Asgard',cost:3,type:'spell',effect:'rageSpell',art:'spell',desc:'Concede +2 de ataque a uma tropa aliada.'},
+ {id:'bloodrune',name:'Runa de Sangue',cost:2,type:'spell',effect:'healSpell',art:'spell',desc:'Recupera 3 de vida de uma tropa aliada.'}
+]};
+function allySpell(c){return ['shieldSpell','rageSpell','healSpell'].includes(c.effect)}
 export const cardCatalog={...factions,neutral:{name:'Neutras',color:'#c2b4d9',cards:neutralCards}};
 export function validateDeck(faction,ids){
  if(!Object.hasOwn(factions,faction)||!Array.isArray(ids)||ids.length<6||ids.length>12||
@@ -143,7 +158,7 @@ export function play(g,side,index,x,y){
  const c=cardFor(p,p.hand[index]);
  if(!c)throw Error('Carta inválida.');
  if(p.mana<c.cost)throw Error('Runas insuficientes.');
- const cells=c.effect==='shieldSpell'?g.board.filter(u=>u.side===side).map(({x,y})=>({x,y})):c.type==='spell'?spellTargets(g,side):legalCells(g,side);
+ const cells=allySpell(c)?g.board.filter(u=>u.side===side).map(({x,y})=>({x,y})):c.type==='spell'?spellTargets(g,side):legalCells(g,side);
  if(!Number.isInteger(x)||!Number.isInteger(y)||!cells.some(v=>v.x===x&&v.y===y))throw Error('Casa inválida.');
  p.mana-=c.cost;p.hand.splice(index,1);
  // The bottom of the deck is drawn last.
@@ -152,6 +167,12 @@ export function play(g,side,index,x,y){
  if(c.type==='spell'){
   const target=g.board.find(u=>u.x===x&&u.y===y);
   if(c.effect==='shieldSpell')target.armor=(target.armor||0)+2;
+  else if(c.effect==='rageSpell')target.atk+=2;
+  else if(c.effect==='healSpell')target.hp=Math.min(target.maxHp??statsFor(g,target).hp,target.hp+3);
+  else if(c.effect==='chain'){
+   const nearby=neighborsOf(g,target).filter(v=>v.side!==side);
+   deal(g,target,2);nearby.forEach(v=>deal(g,v,1));
+  }
   else if(c.effect==='freezeColumn')g.board.filter(v=>v.side!==side&&v.x===x).forEach(freeze);
   else if(c.effect==='poisonAdjacentSpell')g.board.filter(v=>v.side!==side&&Math.max(Math.abs(v.x-x),Math.abs(v.y-y))<=1).forEach(poison);
   else {
@@ -201,6 +222,7 @@ function deal(g,u,n){
  if(!g.board.includes(u))return;
  u.hp-=damageAmount(u,n);
  if(u.hp<=0)removeUnit(g,u);
+ else if(statsFor(g,u).lastStand&&u.hp===1&&!u.lastStandUsed){u.atk+=3;u.lastStandUsed=true}
 }
 function applyDeployEffect(g,u,c){
  const enemy=randomEnemy(g,u);
@@ -241,6 +263,31 @@ function death(g,u,position,delay=0){
  motion(g,{...u,hp:0},position,position,'death',null);
  g.motions[g.motions.length-1].delay=delay;
 }
+function surviveEffect(g,u,other){
+ if(!g.board.includes(u)||u.hp<=0)return;
+ const c=statsFor(g,u);
+ if(c.lastStand&&u.hp===1&&!u.lastStandUsed){u.atk+=3;u.lastStandUsed=true}
+ if(c.killHeal&&!g.board.includes(other))u.hp=Math.min(u.maxHp??c.hp,u.hp+1);
+ switch(c.survive){
+  case 'rage':u.atk+=2;break;
+  case 'heal':u.hp=Math.min(u.maxHp??c.hp,u.hp+2);break;
+  case 'frenzy':if((u.frenzy||0)<3){u.frenzy=(u.frenzy||0)+1;u.atk++}break;
+  case 'summon':{
+   const dir=u.side===0?1:-1;
+   const cells=[[u.x,u.y+dir],[u.x-1,u.y],[u.x+1,u.y],[u.x,u.y-dir]];
+   const spot=cells.find(([x,y])=>x>=0&&x<MAP_WIDTH&&y>=0&&y<MAP_HEIGHT&&!g.board.some(v=>v.x===x&&v.y===y));
+   if(spot)g.board.push({id:g.nextId++,card:'recruit',side:u.side,x:spot[0],y:spot[1],hp:1,atk:1});
+   break;
+  }
+  case 'strike':{
+   const targets=g.board.filter(v=>v.side!==u.side&&v!==other);
+   if(targets.length)deal(g,targets[randomInt(targets.length)],2);
+   break;
+  }
+  case 'storm':neighborsOf(g,u).filter(v=>v.side!==u.side).forEach(v=>deal(g,v,1));break;
+ }
+ if(c.survive)log(g,c.name+' ativou seu efeito de sobrevivência.','play');
+}
 function resolveCombat(g,u,target){
  const from={x:u.x,y:u.y},to={x:target.x,y:target.y},oldHp=u.hp;
  const uc=statsFor(g,u),tc=statsFor(g,target);
@@ -257,6 +304,7 @@ function resolveCombat(g,u,target){
  motion(g,{...u,hp:oldHp,atk:ua},from,to,'attack',attackerDead?null:{x:u.x,y:u.y});
  if(targetDead){g.board.push(target);removeUnit(g,target,280)}
  if(attackerDead){g.board.push(u);removeUnit(g,u)}
+ surviveEffect(g,u,target);surviveEffect(g,target,u);
 
 }
 // Advance furthest units first, once per trigger. A placement advances only the new unit.
@@ -299,10 +347,10 @@ export function botMove(g){
   const targets=spellTargets(g,1),cells=legalCells(g,1);
   const idx=p.hand.findIndex(id=>{
    const c=cardFor(p,id);
-   return c&&c.cost<=p.mana&&(c.effect==='shieldSpell'?g.board.some(u=>u.side===1):c.type==='spell'?targets.length:cells.length);
+   return c&&c.cost<=p.mana&&(allySpell(c)?g.board.some(u=>u.side===1):c.type==='spell'?targets.length:cells.length);
   });
   if(idx<0)break;
-  const c=cardFor(p,p.hand[idx]),choices=c.effect==='shieldSpell'?g.board.filter(u=>u.side===1).map(({x,y})=>({x,y})):c.type==='spell'?targets:cells;
+  const c=cardFor(p,p.hand[idx]),choices=allySpell(c)?g.board.filter(u=>u.side===1).map(({x,y})=>({x,y})):c.type==='spell'?targets:cells;
   choices.sort((a,b)=>a.y-b.y||Math.abs(a.x-(MAP_WIDTH-1)/2)-Math.abs(b.x-(MAP_WIDTH-1)/2));
   play(g,1,idx,choices[0].x,choices[0].y);
   if(g.winner!==null)return;
