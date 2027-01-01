@@ -3,6 +3,7 @@ import {randomBytes,createHash} from 'node:crypto';
 import {existsSync,readFileSync} from 'node:fs';
 import path from 'node:path';
 import {division,eloChange} from './ranked.js';
+import {newSecret,digest,validSecret,SESSION_MS} from './account-security.js';
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const secret=()=>randomBytes(24).toString('hex');
 const validToken=t=>typeof t==='string'&&/^[a-f0-9]{48}$/.test(t);
@@ -18,6 +19,12 @@ export class PostgresRankedStore {
     wins integer NOT NULL DEFAULT 0, losses integer NOT NULL DEFAULT 0
    )`);
    await pool.query('CREATE INDEX IF NOT EXISTS runeboard_ranked_elo ON runeboard_ranked_players (elo DESC)');
+   await pool.query('ALTER TABLE runeboard_ranked_players ADD COLUMN IF NOT EXISTS email text, ADD COLUMN IF NOT EXISTS password_hash text');
+   await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS runeboard_ranked_email ON runeboard_ranked_players (email) WHERE email IS NOT NULL');
+   await pool.query(`CREATE TABLE IF NOT EXISTS runeboard_account_sessions (
+    token_hash text PRIMARY KEY, player_id text NOT NULL REFERENCES runeboard_ranked_players(id),
+    expires_at timestamptz NOT NULL
+   )`);
    await pool.query(`CREATE TABLE IF NOT EXISTS runeboard_ranked_results (
     id text PRIMARY KEY, player_a text NOT NULL REFERENCES runeboard_ranked_players(id),
     player_b text NOT NULL REFERENCES runeboard_ranked_players(id),
@@ -41,6 +48,46 @@ export class PostgresRankedStore {
    }
    await client.query('COMMIT');
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+ }
+ async createAccount(email,passwordHash,name,legacyToken){
+  const client=await this.pool.connect();
+  try{
+   await client.query('BEGIN');
+   let p;
+   if(validSecret(legacyToken)){
+    const found=await client.query('SELECT id,email FROM runeboard_ranked_players WHERE token_hash=$1 FOR UPDATE',[digest(legacyToken)]);
+    if(found.rows[0]&&!found.rows[0].email){
+     const updated=await client.query(`UPDATE runeboard_ranked_players SET email=$2,password_hash=$3,name=$4,token_hash=$5
+      WHERE id=$1 RETURNING id,name,elo,wins,losses`,[found.rows[0].id,email,passwordHash,name,digest(newSecret())]);
+     p=updated.rows[0];
+    }
+   }
+   if(!p){
+    const created=await client.query(`INSERT INTO runeboard_ranked_players (id,token_hash,name,email,password_hash)
+     VALUES ($1,$2,$3,$4,$5) RETURNING id,name,elo,wins,losses`,[newSecret(),digest(newSecret()),name,email,passwordHash]);
+    p=created.rows[0];
+   }
+   await client.query('COMMIT');return this.public(p);
+  }catch(e){await client.query('ROLLBACK');if(e.code==='23505')throw Error('E-mail já cadastrado.');throw e}
+  finally{client.release()}
+ }
+ async accountByEmail(email){
+  const {rows}=await this.pool.query('SELECT id,name,elo,wins,losses,password_hash FROM runeboard_ranked_players WHERE email=$1',[email]);
+  return rows[0]||null;
+ }
+ async createSession(id){
+  const token=newSecret();
+  await this.pool.query(`INSERT INTO runeboard_account_sessions (token_hash,player_id,expires_at) VALUES ($1,$2,now()+($3 * interval '1 millisecond'))`,[digest(token),id,SESSION_MS]);
+  return token;
+ }
+ async findSession(token){
+  if(!validSecret(token))return null;
+  const {rows}=await this.pool.query(`SELECT p.id,p.name,p.elo,p.wins,p.losses FROM runeboard_account_sessions s
+   JOIN runeboard_ranked_players p ON p.id=s.player_id WHERE s.token_hash=$1 AND s.expires_at>now() AND p.email IS NOT NULL`,[digest(token)]);
+  return rows[0]||null;
+ }
+ async revokeSession(token){
+  if(validSecret(token))await this.pool.query('DELETE FROM runeboard_account_sessions WHERE token_hash=$1',[digest(token)]);
  }
  public(p){return {id:p.id,name:p.name,elo:p.elo,division:division(p.elo),wins:p.wins,losses:p.losses}}
  async create(){
@@ -85,7 +132,7 @@ export class PostgresRankedStore {
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
  }
  async leaderboard(){
-  const {rows}=await this.pool.query('SELECT id,name,elo,wins,losses FROM runeboard_ranked_players ORDER BY elo DESC,wins DESC,name ASC LIMIT 50');
+  const {rows}=await this.pool.query('SELECT id,name,elo,wins,losses FROM runeboard_ranked_players WHERE email IS NOT NULL ORDER BY elo DESC,wins DESC,name ASC LIMIT 50');
   return rows.map(p=>this.public(p));
  }
  async close(){await this.pool.end()}

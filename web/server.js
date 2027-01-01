@@ -6,9 +6,10 @@ import {randomBytes,randomInt} from 'node:crypto';
 import {factions,createGame,play,endTurn,botMove,view} from './game.js';
 import {RankedStore,matchQueue} from './ranked.js';
 import {PostgresRankedStore} from './postgres-ranked.js';
+import {normalizeEmail,validatePassword,validateName,passwordHash,verifyPassword} from './account-security.js';
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'public');
 const rooms=new Map();
-const queue=new Map(), rankedRooms=new Map();
+const queue=new Map(), rankedRooms=new Map(), authAttempts=new Map();
 const dataDir=process.env.DATA_DIR||path.join(path.dirname(root),'data');
 let rankStore=null;
 if(process.env.DATABASE_URL){
@@ -18,8 +19,8 @@ if(process.env.DATABASE_URL){
 }
 function store(){if(!rankStore)throw Error('Classificação indisponível. Configure DATABASE_URL no servidor.');return rankStore}
 async function rankedPlayer(req){
- const p=await store().find(req.headers['x-player-token']);
- if(!p)throw Error('Perfil ranqueado inválido.');
+ const p=await store().findSession(req.headers['x-account-token']);
+ if(!p)throw Error('Entre na sua conta para jogar.');
  return p;
 }
 async function finishRanked(r){
@@ -38,7 +39,7 @@ function pairRanked(){
  for(const pair of matchQueue(queue)){
   const [a,b]=randomInt(2)?pair:[pair[1],pair[0]];
   let id;do{id=code()}while(rooms.has(id));
-  const r={code:id,mode:'ranked',matchId:token(),tokens:[token(),token()],profiles:[a.profile,b.profile],updated:Date.now(),lastMove:Date.now(),game:createGame(a.faction,b.faction)};
+  const r={code:id,mode:'ranked',matchId:token(),tokens:[token(),token()],owners:[a.id,b.id],profiles:[a.profile,b.profile],updated:Date.now(),lastMove:Date.now(),game:createGame(a.faction,b.faction)};
   rooms.set(id,r);rankedRooms.set(a.id,id);rankedRooms.set(b.id,id);
  }
 }
@@ -53,7 +54,18 @@ const code=()=>randomBytes(3).toString('hex').toUpperCase();
 const send=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))};
 async function body(req){let data='';for await(const chunk of req){data+=chunk;if(data.length>8192)throw Error('Pedido muito grande.')}return data?JSON.parse(data):{}}
 function faction(f){if(!Object.hasOwn(factions,f))throw Error('Facção inválida.');return f}
-function identity(req){const t=req.headers.authorization?.replace(/^Bearer /,'');for(const r of rooms.values()){const side=r.tokens.indexOf(t);if(t&&side>=0){r.updated=Date.now();return [r,side]}}throw Error('Sala expirada ou sessão inválida.')}
+async function identity(req){
+ const player=await rankedPlayer(req),t=req.headers.authorization?.replace(/^Bearer /,'');
+ for(const r of rooms.values()){const side=r.tokens.indexOf(t);if(t&&side>=0&&r.owners[side]===player.id){r.updated=Date.now();return [r,side]}}
+ throw Error('Sala expirada ou sessão inválida.');
+}
+function authRate(req){
+ const forwarded=process.env.RENDER==='true'?String(req.headers['x-forwarded-for']||'').split(',').at(-1).trim():'';
+ const key=forwarded||req.socket?.remoteAddress||'local',now=Date.now();
+ let entry=authAttempts.get(key);
+ if(!entry||entry.until<=now){entry={count:0,until:now+15*60*1000};authAttempts.set(key,entry)}
+ if(++entry.count>20)throw Error('Muitas tentativas. Tente novamente em 15 minutos.');
+}
 function snapshot(r,side){return {code:r.code,mode:r.mode,waiting:!r.game,side,...(r.game?{game:view(r.game,side)}:{}),...(r.mode==='ranked'?{ranked:{players:r.profiles.map(p=>store().public(p)),result:r.result?.[side]||null}}:{})}}
 const allowedOrigins=(process.env.CORS_ORIGINS||'').split(',').map(s=>s.trim()).filter(Boolean);
 function originAllowed(origin){
@@ -70,7 +82,7 @@ export function makeServer(){return http.createServer(async(req,res)=>{try{
   if(originAllowed(origin)){
    res.setHeader('Access-Control-Allow-Origin',origin);
    res.setHeader('Access-Control-Allow-Methods','GET, POST, DELETE, OPTIONS');
-   res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type, X-Player-Token');
+   res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type, X-Account-Token');
   }
  }
  if(req.method==='OPTIONS'){
@@ -80,7 +92,24 @@ export function makeServer(){return http.createServer(async(req,res)=>{try{
  const url=new URL(req.url,'http://localhost');
  if(url.pathname.startsWith('/api/')){
   if(req.method==='GET'&&url.pathname==='/api/catalog')return send(res,200,factions);
-  if(req.method==='POST'&&url.pathname==='/api/profile')return send(res,201,await store().create());
+  if(req.method==='POST'&&(url.pathname==='/api/auth/register'||url.pathname==='/api/auth/login')){
+   authRate(req);const b=await body(req),email=normalizeEmail(b.email);
+   let profile;
+   if(url.pathname==='/api/auth/register'){
+    const name=validateName(b.name),password=validatePassword(b.password);
+    profile=await store().createAccount(email,await passwordHash(password),name,b.legacyToken);
+   }else{
+    const account=await store().accountByEmail(email);
+    if(!await verifyPassword(b.password,account?.password_hash||account?.passwordHash))throw Error('E-mail ou senha incorretos.');
+    profile=store().public(account);
+   }
+   const token=await store().createSession(profile.id);
+   return send(res,200,{token,profile});
+  }
+  if(req.method==='POST'&&url.pathname==='/api/auth/logout'){
+   await store().revokeSession(req.headers['x-account-token']);return send(res,200,{ok:true});
+  }
+  if(req.method==='GET'&&url.pathname==='/api/auth/me')return send(res,200,store().public(await rankedPlayer(req)));
   if(req.method==='GET'&&url.pathname==='/api/leaderboard')return send(res,200,await store().leaderboard());
   if(req.method==='GET'&&url.pathname==='/api/profile')return send(res,200,store().public(await rankedPlayer(req)));
   if(url.pathname==='/api/queue'){
@@ -97,9 +126,9 @@ export function makeServer(){return http.createServer(async(req,res)=>{try{
    if(req.method==='DELETE'){queue.delete(p.id);return send(res,200,queueView(p))}
    return send(res,405,{error:'Método inválido.'});
   }
-  if(req.method==='POST'&&url.pathname==='/api/rooms'){const b=await body(req);const f=faction(b.faction||'iron');const mode=b.mode==='online'?'online':'practice';let id;do{id=code()}while(rooms.has(id));const t=token();const r={code:id,mode,tokens:[t],faction:f,updated:Date.now(),game:mode==='practice'?createGame(f,Object.keys(factions).find(k=>k!==f)):null};rooms.set(id,r);return send(res,201,{token:t,...snapshot(r,0)})}
-  if(req.method==='POST'&&url.pathname==='/api/join'){const b=await body(req);const f=faction(b.faction||'wild');const r=rooms.get(String(b.code||'').trim().toUpperCase());if(!r||r.mode!=='online'||r.tokens.length!==1)throw Error('Sala indisponível. Confira o código.');const t=token();r.tokens.push(t);r.game=createGame(r.faction,f);r.updated=Date.now();return send(res,200,{token:t,...snapshot(r,1)})}
-  const [r,side]=identity(req);
+  if(req.method==='POST'&&url.pathname==='/api/rooms'){const player=await rankedPlayer(req);const b=await body(req);const f=faction(b.faction||'iron');const mode=b.mode==='online'?'online':'practice';let id;do{id=code()}while(rooms.has(id));const t=token();const r={code:id,mode,tokens:[t],owners:[player.id],faction:f,updated:Date.now(),game:mode==='practice'?createGame(f,Object.keys(factions).find(k=>k!==f)):null};rooms.set(id,r);return send(res,201,{token:t,...snapshot(r,0)})}
+  if(req.method==='POST'&&url.pathname==='/api/join'){const player=await rankedPlayer(req);const b=await body(req);const f=faction(b.faction||'wild');const r=rooms.get(String(b.code||'').trim().toUpperCase());if(!r||r.mode!=='online'||r.tokens.length!==1)throw Error('Sala indisponível. Confira o código.');if(r.owners.includes(player.id))throw Error('Entre com outra conta para jogar com um amigo.');const t=token();r.tokens.push(t);r.owners.push(player.id);r.game=createGame(r.faction,f);r.updated=Date.now();return send(res,200,{token:t,...snapshot(r,1)})}
+  const [r,side]=await identity(req);
   if(req.method==='GET'&&url.pathname==='/api/state'){
    if(r.mode==='ranked'&&r.game.winner!==null)await finishRanked(r);
    return send(res,200,snapshot(r,side));
@@ -122,6 +151,7 @@ export function makeServer(){return http.createServer(async(req,res)=>{try{
  }catch(e){send(res,400,{error:e.message||'Erro inesperado.'})}})}
 setInterval(()=>{
  const now=Date.now();
+ for(const [key,entry] of authAttempts)if(entry.until<=now)authAttempts.delete(key);
  for(const [id,q] of queue)if(now-q.seen>45000)queue.delete(id);
  for(const [id,r] of rooms){
   if(r.mode==='ranked'&&r.game.winner===null&&now-r.lastMove>300000)
