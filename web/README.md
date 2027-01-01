@@ -43,3 +43,36 @@ O arquivo resultante é `dist/runeboard-itch.zip`. O endereço acima é um exemp
 No itch.io, crie um projeto do tipo **HTML**, envie o ZIP e marque a opção para jogar no navegador. Configure as dimensões da janela ou a opção de tela cheia. Publique a página quando estiver pronta. Para testar, abra a página publicada em duas sessões independentes e crie e entre em uma sala.
 
 O ZIP inclui apenas os arquivos do cliente. O processo Node.js deve continuar ativo na hospedagem externa. Para partidas públicas em escala, ainda são necessários limites de requisições, persistência e observabilidade.
+
+## Fila ranqueada e Elo
+
+O botão **Ranqueada** cria um perfil anônimo no navegador e busca outro jogador. A busca começa com diferença máxima de 100 Elo, aumenta 50 a cada 10 segundos e chega a 500. A ordem inicial é sorteada. Os jogadores começam com 1000 Elo e o cálculo usa K=32. A classificação mostra os 50 maiores valores. Treino e salas privadas não alteram o Elo.
+
+A desistência conta como derrota. Uma partida ranqueada sem jogada por cinco minutos termina com derrota de quem está com o turno. O servidor calcula o resultado uma única vez. Os perfis usam um token secreto armazenado no navegador. Limpar os dados do navegador impede recuperar o perfil nesta versão.
+
+### Armazenamento
+
+O servidor grava os perfis em `data/ranked.json` dentro de `web` localmente ou `/app/data/ranked.json` no contêiner. É possível definir `DATA_DIR` para outro diretório gravável. Use uma única instância. A fila e as partidas ficam na memória e são perdidas em reinícios.
+
+No Render Free, o sistema de arquivos é temporário e os perfis podem desaparecer inclusive quando o serviço adormece. Para preservar o Elo com este armazenamento, use um serviço pago com disco persistente montado em `/app/data`. O Render cobra pelo serviço e pelo disco. Para manter a hospedagem gratuita, será necessário integrar um banco externo persistente. Consulte https://render.com/docs/disks e https://render.com/docs/free.
+
+### Atualizar uma instalação existente
+
+1. Atualize os arquivos de `web` no repositório conectado ao Render, incluindo `ranked.js`, `server.js`, `Dockerfile` e os arquivos de `public`.
+2. Aguarde o deploy do Render ficar Live.
+3. Gere o ZIP com `API_BASE_URL=https://runeboard.onrender.com npm run build:itch` e substitua o arquivo HTML5 no itch.io.
+
+O ZIP do itch.io contém o cliente. A fila e o Elo exigem a versão nova do servidor.
+
+
+## PostgreSQL permanente
+
+Configure a variável secreta `DATABASE_URL` no serviço Render com a URL de um banco PostgreSQL persistente. O servidor cria as tabelas de perfis e resultados automaticamente. Use a URL interna quando banco e serviço estiverem na mesma rede do Render. Para uma conexão externa que exija TLS, configure também `PGSSL=true` se a URL não especificar SSL. A validação do certificado permanece ativa.
+
+No Render, o PostgreSQL gratuito expira após 30 dias. Para retenção contínua, escolha um banco persistente adequado ao seu orçamento ou um provedor externo. A contratação de recursos pagos pode gerar custos. Consulte https://render.com/docs/free e https://render.com/docs/postgresql-creating-connecting.
+
+Se `DATABASE_URL` não estiver configurada no Render, a fila ranqueada fica indisponível para evitar perda silenciosa de classificação. Localmente, sem essa variável, o servidor continua usando o arquivo de desenvolvimento. O arquivo legado `ranked.json`, quando presente no diretório de dados durante a inicialização, é importado sem sobrescrever perfis existentes. Dados já perdidos em uma implantação anterior não podem ser recuperados.
+
+Os resultados são gravados em transações e identificados por partida para impedir duplicação de Elo. A fila e as partidas em andamento continuam na memória e são encerradas se o servidor reiniciar. Use uma única instância do servidor.
+
+Para testar com um banco de testes isolado, execute `TEST_DATABASE_URL=... npm test`. O teste cria tabelas e perfis nesse banco. Não aponte o teste para produção.

@@ -1,0 +1,92 @@
+import pg from 'pg';
+import {randomBytes,createHash} from 'node:crypto';
+import {existsSync,readFileSync} from 'node:fs';
+import path from 'node:path';
+import {division,eloChange} from './ranked.js';
+const hash=t=>createHash('sha256').update(t).digest('hex');
+const secret=()=>randomBytes(24).toString('hex');
+const validToken=t=>typeof t==='string'&&/^[a-f0-9]{48}$/.test(t);
+export class PostgresRankedStore {
+ constructor(pool){this.pool=pool}
+ static async connect(connectionString,{legacyDir,ssl}={}){
+  const pool=new pg.Pool({connectionString,...(ssl?{ssl:{rejectUnauthorized:true}}:{}),max:5,connectionTimeoutMillis:10000});
+  const store=new PostgresRankedStore(pool);
+  try{
+   await pool.query(`CREATE TABLE IF NOT EXISTS runeboard_ranked_players (
+    id text PRIMARY KEY, token_hash text NOT NULL UNIQUE, name text NOT NULL,
+    elo integer NOT NULL DEFAULT 1000 CHECK (elo >= 0),
+    wins integer NOT NULL DEFAULT 0, losses integer NOT NULL DEFAULT 0
+   )`);
+   await pool.query('CREATE INDEX IF NOT EXISTS runeboard_ranked_elo ON runeboard_ranked_players (elo DESC)');
+   await pool.query(`CREATE TABLE IF NOT EXISTS runeboard_ranked_results (
+    id text PRIMARY KEY, player_a text NOT NULL REFERENCES runeboard_ranked_players(id),
+    player_b text NOT NULL REFERENCES runeboard_ranked_players(id),
+    winner integer NOT NULL CHECK (winner IN (0,1)), result jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+   )`);
+   if(legacyDir)await store.importLegacy(legacyDir);
+   return store;
+  }catch(e){await pool.end();throw e}
+ }
+ async importLegacy(dir){
+  const file=path.join(dir,'ranked.json');if(!existsSync(file))return;
+  const entries=Object.entries(JSON.parse(readFileSync(file,'utf8')));
+  const client=await this.pool.connect();
+  try{
+   await client.query('BEGIN');
+   for(const [tokenHash,p] of entries){
+    if(!/^[a-f0-9]{64}$/.test(tokenHash)||!validToken(p.id)||typeof p.name!=='string'||![p.elo,p.wins,p.losses].every(v=>Number.isInteger(v)&&v>=0))throw Error('Perfil legado inválido.');
+    await client.query(`INSERT INTO runeboard_ranked_players (id,token_hash,name,elo,wins,losses)
+     VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,[p.id,tokenHash,p.name,p.elo,p.wins,p.losses]);
+   }
+   await client.query('COMMIT');
+  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+ }
+ public(p){return {id:p.id,name:p.name,elo:p.elo,division:division(p.elo),wins:p.wins,losses:p.losses}}
+ async create(){
+  const token=secret(),id=secret(),name='Viajante '+id.slice(0,6).toUpperCase();
+  const {rows:[p]}=await this.pool.query(`INSERT INTO runeboard_ranked_players (id,token_hash,name)
+   VALUES ($1,$2,$3) RETURNING id,name,elo,wins,losses`,[id,hash(token),name]);
+  return {token,profile:this.public(p)};
+ }
+ async find(token){
+  if(!validToken(token))return null;
+  const {rows}=await this.pool.query('SELECT id,name,elo,wins,losses FROM runeboard_ranked_players WHERE token_hash=$1',[hash(token)]);
+  return rows[0]||null;
+ }
+ async record(a,b,winner,matchId=secret()){
+  if(a.id===b.id||![0,1].includes(winner))throw Error('Resultado inválido.');
+  const client=await this.pool.connect();
+  try{
+   await client.query('BEGIN');
+   await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[matchId]);
+   const {rows}=await client.query(`SELECT id,name,elo,wins,losses FROM runeboard_ranked_players
+    WHERE id=ANY($1::text[]) ORDER BY id FOR UPDATE`,[[a.id,b.id]]);
+   const players=[rows.find(p=>p.id===a.id),rows.find(p=>p.id===b.id)];
+   if(players.some(p=>!p))throw Error('Perfil não encontrado.');
+   const previous=await client.query('SELECT player_a,player_b,winner,result FROM runeboard_ranked_results WHERE id=$1',[matchId]);
+   if(previous.rows.length){
+    const old=previous.rows[0];
+    if(old.player_a!==a.id||old.player_b!==b.id||old.winner!==winner)throw Error('Resultado conflitante.');
+    await client.query('COMMIT');Object.assign(a,players[0]);Object.assign(b,players[1]);return old.result;
+   }
+   const before=players.map(p=>p.elo);
+   const after=[eloChange(before[0],before[1],winner===0?1:0),eloChange(before[1],before[0],winner===1?1:0)];
+   for(let i=0;i<2;i++){
+    const p=players[i];p.elo=after[i];if(i===winner)p.wins++;else p.losses++;
+    await client.query('UPDATE runeboard_ranked_players SET elo=$2,wins=$3,losses=$4 WHERE id=$1',[p.id,p.elo,p.wins,p.losses]);
+   }
+   const result=before.map((n,i)=>({before:n,after:after[i],delta:after[i]-n}));
+   await client.query('INSERT INTO runeboard_ranked_results (id,player_a,player_b,winner,result) VALUES ($1,$2,$3,$4,$5::jsonb)',
+    [matchId,a.id,b.id,winner,JSON.stringify(result)]);
+   await client.query('COMMIT');
+   Object.assign(a,players[0]);Object.assign(b,players[1]);
+   return result;
+  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+ }
+ async leaderboard(){
+  const {rows}=await this.pool.query('SELECT id,name,elo,wins,losses FROM runeboard_ranked_players ORDER BY elo DESC,wins DESC,name ASC LIMIT 50');
+  return rows.map(p=>this.public(p));
+ }
+ async close(){await this.pool.end()}
+}
