@@ -49,7 +49,7 @@ $('logout').onclick=async()=>{
 };
 let decks=[],selectedDeck="starter:iron",draft=null;
 let catalog={},session=null,state=null,selected=-1,page='arena',finger='',busy=false,modalMode='',chosen='iron',toastTimer;
-const symbols={iron:'♜',wild:'❧',frost:'❄'};
+const symbols={iron:'♜',wild:'❧',frost:'❄',asgard:'ϟ'};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(route,data,token=session?.token){const res=await fetch(API_BASE+'/api/'+route,{method:data===undefined?'GET':'POST',headers:{...(data!==undefined?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(accountToken?{'X-Account-Token':accountToken}:{})},...(data!==undefined?{body:JSON.stringify(data)}:{})});const json=await res.json();if(!res.ok)throw Error(json.error||'Falha na conexão.');return json}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3000)}
@@ -101,11 +101,11 @@ function render(){if(state?.waiting){$('status').innerHTML='<div class="statusli
  const current=own.runes??own.mana,maximum=own.maxRunes??Math.min(9,2+own.turns);
  $('mana').innerHTML='<span class="rune-count">Runas <b>'+current+' / '+maximum+'</b></span><span class="rune-slots" aria-hidden="true">'+Array.from({length:9},(_,i)=>'<i class="rune-slot '+(i<current?'filled':i<maximum?'empty':'locked')+'">ᛟ</i>').join('')+'</span>';
  $('mana').setAttribute('aria-label','Runas disponíveis '+current+' de '+maximum+', máximo 9');$('end').disabled=!myTurn||busy;
- const selectedCard=own.hand?.[selected],targets=selectedCard?.effect==='shieldSpell'?g.allyTargets:selectedCard?.type==='spell'?g.targets:g.legal;
+ const selectedCard=own.hand?.[selected],targets=['shieldSpell','rageSpell','healSpell'].includes(selectedCard?.effect)?g.allyTargets:selectedCard?.type==='spell'?g.targets:g.legal;
  const legal=new Set(myTurn&&selected>=0?(targets||[]).map(c=>c.x+','+c.y):[]);
  const width=g.width||4,height=g.height||5;
  let tiles='';for(let row=0;row<height;row++)for(let col=0;col<width;col++){const x=me===0?col:width-1-col,y=me===0?height-1-row:row,u=g.board.find(u=>u.x===x&&u.y===y);let pawn='';if(u){const [c,f]=lookup(u.card);if(c)pawn=`<div data-unit="${u.id}" class="pawn ${u.side===me?'':'red'} ${u.frozen?'frozen-unit':''} ${u.poison?'poisoned-unit':''}" title="${esc(c.name)}">${pawnArt(u,c,f,'unit'+u.id)}</div>`}
- tiles+=`<button class="tile ${row===0?'enemyzone':row===4?'allyzone':''} ${legal.has(x+','+y)?(selectedCard?.effect==='shieldSpell'?'legal':selectedCard?.type==='spell'?'spell-target':'legal'):''}" data-x="${x}" data-y="${y}" aria-label="Casa ${col+1}, ${row+1}${u?', ataque '+u.atk+', vida '+u.hp:''}"><span class="coord">${String.fromCharCode(65+col)}${row+1}</span>${pawn}</button>`}
+ tiles+=`<button class="tile ${row===0?'enemyzone':row===4?'allyzone':''} ${legal.has(x+','+y)?(['shieldSpell','rageSpell','healSpell'].includes(selectedCard?.effect)?'legal':selectedCard?.type==='spell'?'spell-target':'legal'):''}" data-x="${x}" data-y="${y}" aria-label="Casa ${col+1}, ${row+1}${u?', ataque '+u.atk+', vida '+u.hp:''}"><span class="coord">${String.fromCharCode(65+col)}${row+1}</span>${pawn}</button>`}
  $('board').innerHTML=tiles;
  animateMovements($('board'),g,session?.token,event=>{
   const [c,f]=lookup(event.card);if(!c)return null;
@@ -124,14 +124,14 @@ function selectHand(i){
  const g=state?.game;if(!g)return;const c=g.players[g.side].hand[i];
  if(!c||g.turn!==g.side||g.winner!==null)return toast('Aguarde seu turno.');
  if(c.cost>g.players[g.side].mana)return toast('Runas insuficientes.');
- if(c.effect==='shieldSpell'&&!g.allyTargets?.length)return toast('Não há tropas aliadas.');
- if(c.type==='spell'&&c.effect!=='shieldSpell'&&!g.targets?.length)return toast('Não há unidades inimigas para atingir.');
+ if(['shieldSpell','rageSpell','healSpell'].includes(c.effect)&&!g.allyTargets?.length)return toast('Não há tropas aliadas.');
+ if(c.type==='spell'&&!['shieldSpell','rageSpell','healSpell'].includes(c.effect)&&!g.targets?.length)return toast('Não há unidades inimigas para atingir.');
  selected=selected===i?-1:i;render();
 }
 $('board').onclick=e=>{
  const b=e.target.closest('[data-x]');if(!b||!state?.game)return;
  const x=Number(b.dataset.x),y=Number(b.dataset.y),g=state.game,c=g.players[g.side].hand[selected];
- const targets=c?.effect==='shieldSpell'?g.allyTargets:c?.type==='spell'?g.targets:g.legal;
+ const targets=['shieldSpell','rageSpell','healSpell'].includes(c?.effect)?g.allyTargets:c?.type==='spell'?g.targets:g.legal;
  if(selected>=0&&targets?.some(v=>v.x===x&&v.y===y)){action({type:'play',index:selected,x,y});return}
  const u=g.board.find(v=>v.x===x&&v.y===y);
  if(u){const [card,f]=lookup(u.card);if(card)previewCard(card,f,{unit:u});return}

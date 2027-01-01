@@ -1,4 +1,4 @@
-const palettes={neutral:['#e8d4ff','#8e70b2','#342844','#a68bdf'],iron:['#f1c472','#91623a','#3c3031','#a94e37'],wild:['#aed49a','#547a54','#263d38','#638c52'],frost:['#b2e4ef','#527e9d','#253751','#5a83ba']};
+const palettes={asgard:['#f1d1ff','#9468bb','#39294e','#8157b5'],neutral:['#e8d4ff','#8e70b2','#342844','#a68bdf'],iron:['#f1c472','#91623a','#3c3031','#a94e37'],wild:['#aed49a','#547a54','#263d38','#638c52'],frost:['#b2e4ef','#527e9d','#253751','#5a83ba']};
 export function art(kind='guard',f='iron',uid='a'){
  const [light,mid,dark,accent]=palettes[f]||palettes.iron;
  const id='a'+String(uid).replace(/[^a-zA-Z0-9]/g,'');
