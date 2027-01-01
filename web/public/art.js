@@ -1,4 +1,4 @@
-const palettes={iron:['#f1c472','#91623a','#3c3031','#a94e37'],wild:['#aed49a','#547a54','#263d38','#638c52'],frost:['#b2e4ef','#527e9d','#253751','#5a83ba']};
+const palettes={neutral:['#e8d4ff','#8e70b2','#342844','#a68bdf'],iron:['#f1c472','#91623a','#3c3031','#a94e37'],wild:['#aed49a','#547a54','#263d38','#638c52'],frost:['#b2e4ef','#527e9d','#253751','#5a83ba']};
 export function art(kind='guard',f='iron',uid='a'){
  const [light,mid,dark,accent]=palettes[f]||palettes.iron;
  const id='a'+String(uid).replace(/[^a-zA-Z0-9]/g,'');
@@ -24,6 +24,7 @@ export function art(kind='guard',f='iron',uid='a'){
  <path d="M133 32 Q167 78 135 137" fill="none" stroke="${light}" stroke-width="5"/><path d="M133 32 L135 137 M106 85 L155 82" stroke="${dark}" stroke-width="2"/><path d="M155 82 L145 77 L147 88Z" fill="${light}"/>`;
  const golem=`<g stroke="${dark}" stroke-width="3" fill="url(#${id}rock)"><path d="M33 104 L44 78 L69 72 L88 88 L109 74 L135 79 L151 106 L140 140 L44 140Z"/><path d="M65 53 L77 33 L102 29 L119 49 L115 72 L98 87 L75 78Z"/><path d="M32 96 L48 80 L67 90 L61 113 L37 122Z M113 91 L134 80 L150 99 L142 124 L119 113Z"/><path d="M66 92 L89 84 L111 94 L113 120 L93 135 L70 121Z"/></g>
  <path d="M76 53 L89 58 L80 62Z M100 57 L112 52 L108 63Z M91 94 L100 107 L91 120 L82 107Z" fill="${light}" stroke="${accent}" stroke-width="2"/>`;
+ const spell=`<g stroke="${light}" stroke-width="3" fill="none"><circle cx="90" cy="76" r="41"/><circle cx="90" cy="76" r="30"/><path d="M90 26 L135 105 L45 105Z M90 126 L45 47 L135 47Z"/></g><path d="M97 38 L68 81 H86 L80 115 L115 65 H95Z" fill="${light}" stroke="${dark}" stroke-width="3"/>`;
  return `<svg viewBox="0 0 180 154" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
  <linearGradient id="${id}bg" x2=".8" y2="1"><stop stop-color="${light}"/><stop offset=".52" stop-color="${mid}"/><stop offset="1" stop-color="${dark}"/></linearGradient>
  <linearGradient id="${id}steel" x2=".85" y2="1"><stop stop-color="#f5e4b8"/><stop offset=".27" stop-color="${light}"/><stop offset=".48" stop-color="${mid}"/><stop offset=".7" stop-color="${dark}"/><stop offset="1" stop-color="${mid}"/></linearGradient>
@@ -31,6 +32,6 @@ export function art(kind='guard',f='iron',uid='a'){
  <rect width="180" height="154" fill="url(#${id}bg)"/><circle cx="91" cy="53" r="39" fill="${light}" opacity=".34"/>
  <g fill="${dark}" opacity=".47"><path d="M0 105 L0 69 L13 56 L21 70 L31 44 L46 67 L57 62 L72 84 L89 67 L109 80 L132 52 L144 65 L158 40 L180 67 L180 115Z"/><path d="M8 83 V43 L14 32 L20 43 V85 M145 82 V39 L151 28 L157 39 V84"/></g>
  <g fill="none" stroke="${light}" opacity=".34"><circle cx="91" cy="53" r="45"/><path d="M0 20 L48 8 M132 16 L180 4 M0 40 L33 32 M151 33 L180 26"/></g>
- ${kind==='golem'?golem:kind==='archer'?archer:kind==='knight'?knight:guard}
+  ${kind==='spell'?spell:kind==='golem'?golem:kind==='archer'?archer:kind==='knight'?knight:guard}
  <path d="M0 148 Q40 137 75 150 T180 143 V154 H0Z" fill="${dark}" opacity=".7"/></svg>`;
 }

@@ -58,7 +58,7 @@ async function start(mode,extra={}){if(busy)return;
  if(state?.mode==='ranked'&&state.game?.winner===null&&!confirm('Sair da partida ranqueada conta como derrota. Continuar?'))return;busy=true;try{const old=session?.token;const s=await api(mode==='join'?'join':'rooms',mode==='join'?{code:extra.code,deckId:selectedDeck}:{mode,deckId:selectedDeck},null);if(old)api('leave',{},old).catch(()=>{});save(s.token);selected=-1;finger='';accept(s);if(s.waiting)waitingModal();else closeModal();showPage('arena')}catch(e){toast(e.message)}finally{busy=false;if(state?.game) $('end').disabled=state.game.turn!==state.game.side||state.game.winner!==null}}
 function factionOf(id){return catalog[id]||catalog.iron}
 function lookup(id){for(const [f,v] of Object.entries(catalog)){const c=v.cards.find(c=>c.id===id);if(c)return [c,f]}return [null,'iron']}
-function cardHTML(c,f,i,selectable=true){return `<button class="card ${selectable&&selected===i?'selected':''}" ${selectable?'data-card="'+i+'"':''} aria-label="${esc(c.name)}, custo ${c.cost}"><div class="cardart">${art(c.art,f,'card'+i+f)}</div><span class="cost">${c.cost}</span><div class="cardbody"><div class="cardname">${esc(c.name)}</div><div class="stats"><span class="atk">⚔ ${c.atk} ataque</span><span class="hp">♥ ${c.hp} vida</span></div></div></button>`}
+function cardHTML(c,f,i,selectable=true){if(catalog.neutral?.cards.some(v=>v.id===c.id))f='neutral';return `<button class="card ${selectable&&selected===i?'selected':''}" ${selectable?'data-card="'+i+'"':''} aria-label="${esc(c.name)}, custo ${c.cost}"><div class="cardart">${art(c.art,f,'card'+i+f)}</div><span class="cost">${c.cost}</span><div class="cardbody"><div class="cardname">${esc(c.name)}</div><div class="stats">${c.type==='spell'?'<span class="atk">✦ '+c.damage+' dano</span>':'<span class="atk">⚔ '+c.atk+' ataque</span><span class="hp">♥ '+c.hp+' vida</span>'}</div></div></button>`}
 function render(){if(state?.waiting){$('status').innerHTML='<div class="statusline"><i></i> Aguardando jogador</div>';return}const g=state?.game;if(!g)return;const me=g.side,own=g.players[me],opp=g.players[1-me],myTurn=g.turn===me&&g.winner===null;
  $('round').textContent='Rodada '+g.round;
  const bar=(p,mine)=>`<div class="side-name"><span class="sigil ${mine?'mine':''}">${symbols[p.faction]}</span><span>${mine?'Seu exército':'Oponente'} · ${esc(factionOf(p.faction).name)}</span></div><span class="health">♥ ${p.hp} / 20</span>`;
@@ -66,19 +66,20 @@ function render(){if(state?.waiting){$('status').innerHTML='<div class="statusli
  $('status').innerHTML=`<div class="statusline"><i></i> ${g.winner!==null?(g.winner===me?'Vitória':'Derrota'):myTurn?'Seu turno':'Turno do oponente'}</div><p class="muted">${state.mode==='practice'?'Treino contra IA':state.mode==='ranked'?'Ranqueada · '+(state.ranked?.players[me]?.elo??'')+' Elo':'Multiplayer · '+state.code}</p>`;
  $('faction').innerHTML=`<div class="faction-name" style="color:${factionOf(own.faction).color}"><span class="faction-icon">${symbols[own.faction]}</span>${esc(factionOf(own.faction).name)}</div>`;
  $('mana').textContent='◆ '+own.mana+' mana';$('end').disabled=!myTurn||busy;
- const legal=new Set(myTurn&&selected>=0?g.legal.map(c=>c.x+','+c.y):[]);
+ const selectedCard=own.hand?.[selected],targets=selectedCard?.type==='spell'?g.targets:g.legal;
+ const legal=new Set(myTurn&&selected>=0?(targets||[]).map(c=>c.x+','+c.y):[]);
  const width=g.width||4,height=g.height||5;
  let tiles='';for(let row=0;row<height;row++)for(let col=0;col<width;col++){const x=me===0?col:width-1-col,y=me===0?height-1-row:row,u=g.board.find(u=>u.x===x&&u.y===y);let pawn='';if(u){const [c,f]=lookup(u.card);if(c)pawn=`<div class="pawn ${u.side===me?'':'red'}" title="${esc(c.name)}">${art(c.art,f,'unit'+u.id)}<span class="pstat">${u.atk} ⚔ · ${u.hp} ♥</span></div>`}
- tiles+=`<button class="tile ${row===0?'enemyzone':row===4?'allyzone':''} ${legal.has(x+','+y)?'legal':''}" data-x="${x}" data-y="${y}" aria-label="Casa ${col+1}, ${row+1}${u?', ocupada':''}"><span class="coord">${String.fromCharCode(65+col)}${row+1}</span>${pawn}</button>`}
+ tiles+=`<button class="tile ${row===0?'enemyzone':row===4?'allyzone':''} ${legal.has(x+','+y)?(selectedCard?.type==='spell'?'spell-target':'legal'):''}" data-x="${x}" data-y="${y}" aria-label="Casa ${col+1}, ${row+1}${u?', ocupada':''}"><span class="coord">${String.fromCharCode(65+col)}${row+1}</span>${pawn}</button>`}
  $('board').innerHTML=tiles;
  $('hand').innerHTML=own.hand.map((c,i)=>cardHTML(c,own.faction,i)).join('');
- $('hint').textContent=selected>=0?'Carta selecionada. Escolha uma casa dourada no campo.':'Selecione uma carta e depois uma casa iluminada para invocar.';
+ $('hint').textContent=selectedCard?.type==='spell'?'Escolha uma unidade inimiga destacada.':selected>=0?'Carta selecionada. Escolha uma casa dourada no campo.':'Selecione uma carta e depois uma casa iluminada para invocar.';
  $('log').innerHTML=g.log.map(l=>`<div class="logitem"><span class="logdot">${l.kind==='damage'?'✦':l.kind==='turn'?'◷':'◆'}</span><span>${esc(l.message)}</span></div>`).join('');
  if(g.winner!==null&&modalMode!=='result'){modal('result',`<h2>${g.winner===me?'Vitória!':'Partida encerrada'}</h2><p>${g.winner===me?'Seu exército venceu a batalha.':'A base foi derrotada.'}</p>${state.ranked?.result?`<p>Elo: ${state.ranked.result.before} → ${state.ranked.result.after} (${state.ranked.result.delta>=0?'+':''}${state.ranked.result.delta})</p>`:''}<button class="gold" id="again">Nova partida</button>`);$('again').onclick=factionModal}
 }
 async function action(data){if(busy)return;busy=true;try{const s=await api('action',data);selected=-1;accept(s)}catch(e){toast(e.message)}finally{busy=false;if(state?.game)$('end').disabled=state.game.turn!==state.game.side||state.game.winner!==null}}
-$('hand').onclick=e=>{const b=e.target.closest('[data-card]');if(!b||!state?.game)return;const g=state.game;if(g.turn!==g.side||g.winner!==null)return toast('Aguarde seu turno.');const i=Number(b.dataset.card),c=g.players[g.side].hand[i];if(c.cost>g.players[g.side].mana)return toast('Mana insuficiente.');selected=selected===i?-1:i;render()};
-$('board').onclick=e=>{const b=e.target.closest('[data-x]');if(!b||selected<0||!state?.game)return;const x=Number(b.dataset.x),y=Number(b.dataset.y);if(!state.game.legal.some(c=>c.x===x&&c.y===y))return toast('Escolha uma casa dourada.');action({type:'play',index:selected,x,y})};
+$('hand').onclick=e=>{const b=e.target.closest('[data-card]');if(!b||!state?.game)return;const g=state.game;if(g.turn!==g.side||g.winner!==null)return toast('Aguarde seu turno.');const i=Number(b.dataset.card),c=g.players[g.side].hand[i];if(c.cost>g.players[g.side].mana)return toast('Mana insuficiente.');if(c.type==='spell'&&!g.targets?.length)return toast('Não há unidades inimigas para atingir.');selected=selected===i?-1:i;render()};
+$('board').onclick=e=>{const b=e.target.closest('[data-x]');if(!b||selected<0||!state?.game)return;const x=Number(b.dataset.x),y=Number(b.dataset.y);const g=state.game,c=g.players[g.side].hand[selected],targets=c?.type==='spell'?g.targets:g.legal;if(!targets?.some(v=>v.x===x&&v.y===y))return toast('Escolha uma casa destacada.');action({type:'play',index:selected,x,y})};
 $('end').onclick=()=>action({type:'end'});
 $('fullscreen').onclick=async()=>{
  try{
@@ -92,11 +93,11 @@ function modal(mode,html){modalMode=mode;$('modalcontent').innerHTML=html;$('mod
 function closeModal(){if(searching&&modalMode==='queue'){cancelQueue();return}modalMode='';$('modal').hidden=true}
 $('close').onclick=closeModal;$('modal').onclick=e=>{if(e.target===$('modal'))closeModal()};document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 function allDecks(){
- return [...Object.entries(catalog).map(([f,v])=>({id:'starter:'+f,name:'Inicial · '+v.name,faction:f,cards:v.cards.map(c=>c.id)})),...decks];
+ return [...Object.entries(catalog).filter(([f])=>f!=='neutral').map(([f,v])=>({id:'starter:'+f,name:'Inicial · '+v.name,faction:f,cards:v.cards.map(c=>c.id)})),...decks];
 }
 function currentDeck(){return allDecks().find(d=>d.id===selectedDeck)||allDecks()[0]}
 function options(){
- return allDecks().map(d=>'<option value="'+esc(d.id)+'" '+(d.id===selectedDeck?'selected':'')+'>'+esc(d.name)+' · '+esc(catalog[d.faction].name)+'</option>').join('');
+ return allDecks().filter(d=>d.cards.length>=6).map(d=>'<option value="'+esc(d.id)+'" '+(d.id===selectedDeck?'selected':'')+'>'+esc(d.name)+' · '+esc(catalog[d.faction].name)+'</option>').join('');
 }
 function selectDeck(id){
  selectedDeck=id;chosen=currentDeck()?.faction||'iron';
@@ -106,16 +107,16 @@ function bindSelect(){const el=$('fselect');if(el)el.onchange=()=>selectDeck(el.
 async function loadDecks(){
  decks=await rankApi('decks');
  let saved;try{saved=localStorage.getItem('runeboard-selected-deck:'+rankProfile.id)}catch{}
- selectDeck(allDecks().some(d=>d.id===saved)?saved:'starter:iron');
+ selectDeck(allDecks().some(d=>d.id===saved&&d.cards.length>=6)?saved:'starter:iron');
 }
 function deckPage(){
  const container=$('extra');
  if(!draft){
-  const rows=decks.map(d=>'<div class="deck-row"><div><strong>'+esc(d.name)+'</strong><small>'+esc(catalog[d.faction].name)+' · '+d.cards.length+' cartas</small></div><div><button class="outline" data-use="'+esc(d.id)+'">'+(selectedDeck===d.id?'Selecionado':'Selecionar')+'</button> <button class="outline" data-edit="'+esc(d.id)+'">Editar</button> <button class="subtle" data-delete="'+esc(d.id)+'">Excluir</button></div></div>').join('');
+  const rows=decks.map(d=>'<div class="deck-row"><div><strong>'+esc(d.name)+'</strong><small>'+esc(catalog[d.faction].name)+' · '+d.cards.length+' cartas</small></div><div><button class="outline" data-use="'+esc(d.id)+'">'+(d.cards.length<6?'Mínimo 6':selectedDeck===d.id?'Selecionado':'Selecionar')+'</button> <button class="outline" data-edit="'+esc(d.id)+'">Editar</button> <button class="subtle" data-delete="'+esc(d.id)+'">Excluir</button></div></div>').join('');
   const starters=allDecks().filter(d=>d.id.startsWith('starter:')).map(d=>'<div class="deck-row"><span>'+esc(d.name)+' · 12 cartas</span><button class="outline" data-copydeck="'+d.id+'" '+(decks.length>=20?'disabled':'')+'>Personalizar</button></div>').join('');
-  container.innerHTML='<div class="eyebrow">SEU EXÉRCITO</div><h2>Meus decks</h2><p>Até 20 decks personalizados, com até 12 cartas de uma única facção.</p><button class="gold" id="newdeck" '+(decks.length>=20?'disabled':'')+'>Criar deck · '+decks.length+'/20</button><div class="deck-list">'+(rows||'<p>Você ainda não criou decks personalizados.</p>')+'</div><h2>Decks iniciais</h2><div class="deck-list">'+starters+'</div>';
+  container.innerHTML='<div class="eyebrow">SEU EXÉRCITO</div><h2>Meus decks</h2><p>Até 20 decks personalizados, com 6 a 12 cartas da facção e cartas neutras.</p><button class="gold" id="newdeck" '+(decks.length>=20?'disabled':'')+'>Criar deck · '+decks.length+'/20</button><div class="deck-list">'+(rows||'<p>Você ainda não criou decks personalizados.</p>')+'</div><h2>Decks iniciais</h2><div class="deck-list">'+starters+'</div>';
   $('newdeck').onclick=()=>{draft={name:'',faction:chosen,cards:[]};deckPage()};
-  container.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{selectDeck(b.dataset.use);deckPage();toast('Deck selecionado.')});
+  container.querySelectorAll('[data-use]').forEach(b=>{b.disabled=decks.find(d=>d.id===b.dataset.use).cards.length<6;b.onclick=()=>{selectDeck(b.dataset.use);deckPage();toast('Deck selecionado.')}});
   container.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{draft=structuredClone(decks.find(d=>d.id===b.dataset.edit));deckPage()});
   container.querySelectorAll('[data-copydeck]').forEach(b=>b.onclick=()=>{const d=allDecks().find(v=>v.id===b.dataset.copydeck);draft={name:d.name,faction:d.faction,cards:[...d.cards]};deckPage()});
   container.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{
@@ -124,18 +125,21 @@ function deckPage(){
   });
   return;
  }
- const factionsHtml=Object.entries(catalog).map(([f,v])=>'<option value="'+f+'" '+(draft.faction===f?'selected':'')+'>'+esc(v.name)+'</option>').join('');
- const cardsHtml=catalog[draft.faction].cards.map((c,i)=>{
+ const factionsHtml=Object.entries(catalog).filter(([f])=>f!=='neutral').map(([f,v])=>'<option value="'+f+'" '+(draft.faction===f?'selected':'')+'>'+esc(v.name)+'</option>').join('');
+ const choiceHTML=(c,group,i)=>{
   const picked=draft.cards.includes(c.id);
-  return '<div class="deck-choice '+(picked?'picked':'')+'" data-pick="'+c.id+'">'+cardHTML(c,draft.faction,i,false)+'<button class="subtle" aria-pressed="'+picked+'">'+(picked?'Remover':'Adicionar')+'</button></div>';
- }).join('');
- container.innerHTML='<div class="eyebrow">CONSTRUÇÃO DE DECK</div><h2>'+(draft.id?'Editar deck':'Criar deck')+'</h2><label class="field">Nome do deck<input id="deckname" maxlength="40" value="'+esc(draft.name)+'" placeholder="Nome do deck"></label><label class="field">Facção<select id="deckfaction">'+factionsHtml+'</select></label><p>'+draft.cards.length+'/12 cartas selecionadas</p><div class="deck-actions"><button class="gold" id="savedeck">Salvar deck</button> <button class="outline" id="canceldeck">Voltar</button></div><div class="deck-cards">'+cardsHtml+'</div>';
+  return '<div class="deck-choice '+(picked?'picked':'')+'" data-pick="'+c.id+'">'+cardHTML(c,group,i,false)+'<button class="subtle" aria-pressed="'+picked+'">'+(picked?'Remover':'Adicionar')+'</button></div>';
+ };
+ const factionCards=catalog[draft.faction].cards.map((c,i)=>choiceHTML(c,draft.faction,i)).join('');
+ const neutralCards=(catalog.neutral?.cards||[]).map((c,i)=>choiceHTML(c,'neutral',i)).join('');
+ const cardsHtml='<h2>Cartas da facção</h2><div class="deck-cards">'+factionCards+'</div><h2>Cartas neutras</h2><div class="deck-cards">'+neutralCards+'</div>';
+ container.innerHTML='<div class="eyebrow">CONSTRUÇÃO DE DECK</div><h2>'+(draft.id?'Editar deck':'Criar deck')+'</h2><label class="field">Nome do deck<input id="deckname" maxlength="40" value="'+esc(draft.name)+'" placeholder="Nome do deck"></label><label class="field">Facção<select id="deckfaction">'+factionsHtml+'</select></label><p>'+draft.cards.length+'/12 cartas selecionadas · mínimo 6</p><div class="deck-actions"><button class="gold" id="savedeck">Salvar deck</button> <button class="outline" id="canceldeck">Voltar</button></div>'+cardsHtml;
  $('deckname').oninput=e=>draft.name=e.target.value;
  $('deckfaction').onchange=e=>{draft.faction=e.target.value;draft.cards=[];deckPage()};
  $('canceldeck').onclick=()=>{draft=null;deckPage()};
  container.querySelectorAll('[data-pick]').forEach(el=>el.onclick=()=>{const id=el.dataset.pick;if(draft.cards.includes(id))draft.cards=draft.cards.filter(v=>v!==id);else if(draft.cards.length<12)draft.cards.push(id);deckPage()});
  $('savedeck').onclick=async()=>{
-  if(!draft.name.trim()||!draft.cards.length)return toast('Informe um nome e selecione ao menos uma carta.');
+  if(!draft.name.trim()||draft.cards.length<6)return toast('Informe um nome e selecione pelo menos 6 cartas.');
   $('savedeck').disabled=true;
   try{await rankApi('decks','POST',draft);decks=await rankApi('decks');if(selectedDeck===draft.id)selectDeck(selectedDeck);draft=null;deckPage();toast('Deck salvo.')}catch(e){toast(e.message);$('savedeck').disabled=false}
  };
@@ -185,7 +189,7 @@ $('online').onclick=()=>{modal('online',`<h2>Multiplayer</h2><p>Crie uma sala ou
 function waitingModal(){modal('waiting',`<h2>Sala criada</h2><p>Compartilhe este código com seu oponente.</p><h1 style="color:#e5b96d;letter-spacing:5px">${esc(state.code)}</h1><p>Aguardando o segundo jogador…</p><button class="outline" id="copy">Copiar código</button><button class="subtle" id="cancelroom">Cancelar sala</button>`);$('copy').onclick=()=>navigator.clipboard?.writeText(state.code).then(()=>toast('Código copiado.')).catch(()=>toast('Copie o código exibido.'));$('cancelroom').onclick=async()=>{await api('leave',{}).catch(()=>{});storage.remove('runeboard-session');session=null;closeModal();await start('practice')}}
 function showPage(p){page=p;document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===p));$('arena').hidden=p!=='arena';$('extra').hidden=p==='arena';if(p==='collection'){ $('extra').innerHTML=`<div class="eyebrow">ACERVO</div><h2>Coleção de cartas</h2><div class="tabs">${Object.entries(catalog).map(([k,v])=>`<button class="subtle" data-faction="${k}">${esc(v.name)}</button>`).join('')}</div><div id="collectioncards" class="hand"></div>`;const fill=f=>{$('collectioncards').innerHTML=catalog[f].cards.map((c,i)=>cardHTML(c,f,i,false)).join('')};fill(chosen);$('extra').querySelectorAll('[data-faction]').forEach(b=>b.onclick=()=>fill(b.dataset.faction))}
  if(p==='decks'){draft=null;deckPage()}
- if(p==='rules')$('extra').innerHTML=`<div class="eyebrow">GUIA DO JOGADOR</div><h2>Como jogar</h2><ol class="rules"><li>Crie um deck em Decks e selecione-o para entrar no treino ou em uma sala multiplayer.</li><li>Selecione uma carta da mão e clique em uma casa dourada. A invocação consome mana.</li><li>Você pode invocar na sua metade até a linha da unidade mais avançada. Novas unidades ampliam sua frente.</li><li>Ao encerrar o turno, suas unidades avançam uma casa em direção à base inimiga. Unidades em confronto trocam dano.</li><li>Uma unidade que atravessa o campo causa dano à base adversária. Reduza seus 20 pontos de vida a zero para vencer.</li><li>A mana máxima cresce a cada turno até 8. A mão é reposta após cada invocação.</li></ol>`}
+ if(p==='rules')$('extra').innerHTML=`<div class="eyebrow">GUIA DO JOGADOR</div><h2>Como jogar</h2><ol class="rules"><li>Crie um deck em Decks e selecione-o para entrar no treino ou em uma sala multiplayer.</li><li>Selecione uma unidade e clique em uma casa dourada. Para efeitos de dano, escolha uma unidade inimiga destacada. As cartas consomem mana.</li><li>Você pode invocar na sua metade até a linha da unidade mais avançada. Novas unidades ampliam sua frente.</li><li>Ao encerrar o turno, suas unidades avançam uma casa em direção à base inimiga. Unidades em confronto trocam dano.</li><li>Uma unidade que atravessa o campo causa dano à base adversária. Reduza seus 20 pontos de vida a zero para vencer.</li><li>A mana máxima cresce a cada turno até 8. A mão é reposta após jogar uma carta. A carta jogada volta ao fim do monte e será a última a ser comprada entre as cartas que estavam à sua frente.</li></ol>`}
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 async function boot(){if(REMOTE_REQUIRED&&!API_BASE){$('arena').hidden=true;document.querySelector('.top').hidden=true;$('extra').hidden=false;$('extra').innerHTML='<h2>Servidor não configurado</h2><p>O proprietário deve gerar a versão itch.io com a URL HTTPS do servidor.</p>';return}try{document.querySelector('.shell').hidden=false;$('authscreen').hidden=true;updateAccount();catalog=await api('catalog',undefined,null);await loadDecks();const token=storage.get('runeboard-session');if(token){save(token);try{const s=await api('state');accept(s);if(s.waiting)waitingModal()}catch{session=null;storage.remove('runeboard-session')}}if(!session)await start('practice')}catch(e){$('arena').hidden=true;$('extra').hidden=false;$('extra').innerHTML='<h2>Servidor indisponível</h2><p>Verifique a conexão e a configuração HTTPS e CORS do servidor.</p><button class="outline" id="retry">Tentar novamente</button>';$('retry').onclick=()=>location.reload()}}
 async function init(){
