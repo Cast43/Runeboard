@@ -265,3 +265,12 @@ main{min-width:0}
 .ranking-mine{background:#343026}
 #ranking-results{margin-top:12px}
 @media(max-width:480px){.ranking-row{grid-template-columns:48px minmax(0,1fr) 52px 40px;padding:8px;gap:4px;font-size:12px}}
+/* Readable combat values on every tile. */
+.pawn-stats{left:50%;right:auto;bottom:6px;transform:translateX(-50%);display:flex;gap:2px;align-items:center}
+.pawn-stats b{font-size:clamp(11px,1.25vw,16px);padding:3px 4px;line-height:1.05;border-width:1px;border-radius:5px}
+.pawn-hp{color:#fff;background:#812d36;border-color:#ff9b94!important}
+.pawn-attack{color:#fff0b9;background:#493214}
+.pawn-healthbar{height:5px;bottom:1px;left:2%;right:2%;border-color:#25171b}
+.pawn-healthbar i{background:#ff706d}
+@container (max-width:65px){.pawn-stats b{font-size:11px;padding:2px 2px}.pawn-stats{gap:1px;bottom:5px}.pawn-healthbar{height:4px}}
+@container (max-width:42px){.pawn-stats b{font-size:9px;padding:2px 1px}.pawn-stats{bottom:4px}.pawn-healthbar{height:3px}}

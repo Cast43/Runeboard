@@ -65,7 +65,7 @@ function pawnArt(u,c,f,uid){
  return '<span class="pawn-art">'+art(c.art,f,uid)+'</span>'+
   '<span class="pawn-healthbar" aria-hidden="true"><i style="width:'+health+'%"></i></span>'+
   '<span class="pawn-status">'+(u.frozen?'❄':'')+(u.poison?'☠'+u.poison:'')+(u.armor?'⬡'+u.armor:'')+(u.frostbite?'↓':'')+'</span>'+
-  '<span class="pawn-stats" aria-hidden="true"><b class="pawn-attack">⚔ '+u.atk+'</b><b class="pawn-hp">♥ '+u.hp+'</b></span>';
+  '<span class="pawn-stats" aria-hidden="true"><b class="pawn-attack">⚔ '+u.atk+'</b><b class="pawn-hp">♥ '+u.hp+'/'+(u.maxHp??c.hp)+'</b></span>';
 }
 let previewNumber=0;
 function previewCard(c,f,{unit=null}={}){
