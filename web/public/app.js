@@ -7,14 +7,54 @@ const storage={
  set(k,v){memory.set(k,v);try{sessionStorage.setItem(k,v)}catch{}},
  remove(k){memory.delete(k);try{sessionStorage.removeItem(k)}catch{}}
 };
+let accountToken=null,rankProfile=null,searching=false,rankPollBusy=false,registering=false;
+const accountStorage={
+ get(){try{return localStorage.getItem('runeboard-account-token')}catch{return null}},
+ set(t){accountToken=t;try{localStorage.setItem('runeboard-account-token',t)}catch{}},
+ clear(){accountToken=null;try{localStorage.removeItem('runeboard-account-token')}catch{}}
+};
+function updateAccount(){if(!rankProfile)return;$('accountname').textContent=rankProfile.name;$('accountelo').textContent=rankProfile.elo+' Elo · '+rankProfile.division}
+function authScreen(){
+ document.querySelector('.shell').hidden=true;$('authscreen').hidden=false;
+ $('modal').hidden=true;$('authpassword').value='';$('autherror').textContent='';
+}
+function authMode(value){
+ registering=value;$('namelabel').hidden=!value;$('authname').required=value;
+ $('authtitle').textContent=value?'Criar conta':'Entrar na conta';
+ $('authdescription').textContent=value?'Seu nome e Elo ficarão associados à sua conta.':'Entre para jogar e manter seu Elo salvo.';
+ $('authsubmit').textContent=value?'Criar conta':'Entrar';
+ $('authtoggle').textContent=value?'Já tenho uma conta':'Criar uma conta';
+ $('authpassword').autocomplete=value?'new-password':'current-password';$('autherror').textContent='';
+}
+$('authtoggle').onclick=()=>authMode(!registering);
+$('authform').onsubmit=async e=>{
+ e.preventDefault();$('authsubmit').disabled=true;$('autherror').textContent='';
+ try{
+  let legacyToken=null;try{legacyToken=localStorage.getItem('runeboard-rank-token')}catch{}
+  const data={email:$('authemail').value,password:$('authpassword').value,...(registering?{name:$('authname').value,legacyToken}:{})};
+  const r=await api('auth/'+(registering?'register':'login'),data,null);
+  accountStorage.set(r.token);rankProfile=r.profile;
+  if(registering)try{localStorage.removeItem('runeboard-rank-token')}catch{}
+  $('authpassword').value='';await boot();
+ }catch(err){$('autherror').textContent=err.message}
+ finally{$('authsubmit').disabled=false}
+};
+$('logout').onclick=async()=>{
+ if(state?.mode==='ranked'&&state.game?.winner===null&&!confirm('Sair da conta conta como derrota na partida ranqueada. Continuar?'))return;
+ if(searching)await cancelQueue();
+ if(session)await api('leave',{},session.token).catch(()=>{});
+ await api('auth/logout',{},null).catch(()=>{});
+ accountStorage.clear();rankProfile=null;session=null;state=null;searching=false;storage.remove('runeboard-session');authMode(false);authScreen();
+};
 let catalog={},session=null,state=null,selected=-1,page='arena',finger='',busy=false,modalMode='',chosen='iron',toastTimer;
 const symbols={iron:'♜',wild:'❧',frost:'❄'};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(route,data,token=session?.token){const res=await fetch(API_BASE+'/api/'+route,{method:data===undefined?'GET':'POST',headers:{...(data!==undefined?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(data!==undefined?{body:JSON.stringify(data)}:{})});const json=await res.json();if(!res.ok)throw Error(json.error||'Falha na conexão.');return json}
+async function api(route,data,token=session?.token){const res=await fetch(API_BASE+'/api/'+route,{method:data===undefined?'GET':'POST',headers:{...(data!==undefined?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(accountToken?{'X-Account-Token':accountToken}:{})},...(data!==undefined?{body:JSON.stringify(data)}:{})});const json=await res.json();if(!res.ok)throw Error(json.error||'Falha na conexão.');return json}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3000)}
 function save(token){session={token};storage.set('runeboard-session',token)}
-function accept(s){state=s;const f=JSON.stringify(s);if(f!==finger){finger=f;render()}}
-async function start(mode,extra={}){if(busy)return;busy=true;try{const old=session?.token;const s=await api(mode==='join'?'join':'rooms',mode==='join'?{code:extra.code,faction:chosen}:{mode,faction:chosen},null);if(old)api('leave',{},old).catch(()=>{});save(s.token);selected=-1;finger='';accept(s);if(s.waiting)waitingModal();else closeModal();showPage('arena')}catch(e){toast(e.message)}finally{busy=false;if(state?.game) $('end').disabled=state.game.turn!==state.game.side||state.game.winner!==null}}
+function accept(s){if(s.ranked?.players&&s.side!==undefined){rankProfile=s.ranked.players[s.side];updateAccount()}state=s;const f=JSON.stringify(s);if(f!==finger){finger=f;render()}}
+async function start(mode,extra={}){if(busy)return;
+ if(state?.mode==='ranked'&&state.game?.winner===null&&!confirm('Sair da partida ranqueada conta como derrota. Continuar?'))return;busy=true;try{const old=session?.token;const s=await api(mode==='join'?'join':'rooms',mode==='join'?{code:extra.code,faction:chosen}:{mode,faction:chosen},null);if(old)api('leave',{},old).catch(()=>{});save(s.token);selected=-1;finger='';accept(s);if(s.waiting)waitingModal();else closeModal();showPage('arena')}catch(e){toast(e.message)}finally{busy=false;if(state?.game) $('end').disabled=state.game.turn!==state.game.side||state.game.winner!==null}}
 function factionOf(id){return catalog[id]||catalog.iron}
 function lookup(id){for(const [f,v] of Object.entries(catalog)){const c=v.cards.find(c=>c.id===id);if(c)return [c,f]}return [null,'iron']}
 function cardHTML(c,f,i,selectable=true){return `<button class="card ${selectable&&selected===i?'selected':''}" ${selectable?'data-card="'+i+'"':''} aria-label="${esc(c.name)}, custo ${c.cost}"><div class="cardart">${art(c.art,f,'card'+i+f)}</div><span class="cost">${c.cost}</span><div class="cardbody"><div class="cardname">${esc(c.name)}</div><div class="stats"><span class="atk">⚔ ${c.atk} ataque</span><span class="hp">♥ ${c.hp} vida</span></div></div></button>`}
@@ -22,7 +62,7 @@ function render(){if(state?.waiting){$('status').innerHTML='<div class="statusli
  $('round').textContent='Rodada '+g.round;
  const bar=(p,mine)=>`<div class="side-name"><span class="sigil ${mine?'mine':''}">${symbols[p.faction]}</span><span>${mine?'Seu exército':'Oponente'} · ${esc(factionOf(p.faction).name)}</span></div><span class="health">♥ ${p.hp} / 20</span>`;
  $('enemybar').innerHTML=bar(opp,false);$('playerbar').innerHTML=bar(own,true);
- $('status').innerHTML=`<div class="statusline"><i></i> ${g.winner!==null?(g.winner===me?'Vitória':'Derrota'):myTurn?'Seu turno':'Turno do oponente'}</div><p class="muted">${state.mode==='practice'?'Treino contra IA':'Multiplayer · '+state.code}</p>`;
+ $('status').innerHTML=`<div class="statusline"><i></i> ${g.winner!==null?(g.winner===me?'Vitória':'Derrota'):myTurn?'Seu turno':'Turno do oponente'}</div><p class="muted">${state.mode==='practice'?'Treino contra IA':state.mode==='ranked'?'Ranqueada · '+(state.ranked?.players[me]?.elo??'')+' Elo':'Multiplayer · '+state.code}</p>`;
  $('faction').innerHTML=`<div class="faction-name" style="color:${factionOf(own.faction).color}"><span class="faction-icon">${symbols[own.faction]}</span>${esc(factionOf(own.faction).name)}</div>`;
  $('mana').textContent='◆ '+own.mana+' mana';$('end').disabled=!myTurn||busy;
  const legal=new Set(myTurn&&selected>=0?g.legal.map(c=>c.x+','+c.y):[]);
@@ -32,23 +72,77 @@ function render(){if(state?.waiting){$('status').innerHTML='<div class="statusli
  $('hand').innerHTML=own.hand.map((c,i)=>cardHTML(c,own.faction,i)).join('');
  $('hint').textContent=selected>=0?'Carta selecionada. Escolha uma casa dourada no campo.':'Selecione uma carta e depois uma casa iluminada para invocar.';
  $('log').innerHTML=g.log.map(l=>`<div class="logitem"><span class="logdot">${l.kind==='damage'?'✦':l.kind==='turn'?'◷':'◆'}</span><span>${esc(l.message)}</span></div>`).join('');
- if(g.winner!==null&&modalMode!=='result'){modal('result',`<h2>${g.winner===me?'Vitória!':'Partida encerrada'}</h2><p>${g.winner===me?'Seu exército venceu a batalha.':'A base foi derrotada.'}</p><button class="gold" id="again">Nova partida</button>`);$('again').onclick=factionModal}
+ if(g.winner!==null&&modalMode!=='result'){modal('result',`<h2>${g.winner===me?'Vitória!':'Partida encerrada'}</h2><p>${g.winner===me?'Seu exército venceu a batalha.':'A base foi derrotada.'}</p>${state.ranked?.result?`<p>Elo: ${state.ranked.result.before} → ${state.ranked.result.after} (${state.ranked.result.delta>=0?'+':''}${state.ranked.result.delta})</p>`:''}<button class="gold" id="again">Nova partida</button>`);$('again').onclick=factionModal}
 }
 async function action(data){if(busy)return;busy=true;try{const s=await api('action',data);selected=-1;accept(s)}catch(e){toast(e.message)}finally{busy=false;if(state?.game)$('end').disabled=state.game.turn!==state.game.side||state.game.winner!==null}}
 $('hand').onclick=e=>{const b=e.target.closest('[data-card]');if(!b||!state?.game)return;const g=state.game;if(g.turn!==g.side||g.winner!==null)return toast('Aguarde seu turno.');const i=Number(b.dataset.card),c=g.players[g.side].hand[i];if(c.cost>g.players[g.side].mana)return toast('Mana insuficiente.');selected=selected===i?-1:i;render()};
 $('board').onclick=e=>{const b=e.target.closest('[data-x]');if(!b||selected<0||!state?.game)return;const x=Number(b.dataset.x),y=Number(b.dataset.y);if(!state.game.legal.some(c=>c.x===x&&c.y===y))return toast('Escolha uma casa dourada.');action({type:'play',index:selected,x,y})};
 $('end').onclick=()=>action({type:'end'});
+$('fullscreen').onclick=async()=>{
+ try{
+  if(document.fullscreenElement)await document.exitFullscreen();
+  else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
+  else toast('Use o botão de tela cheia do itch.io.');
+ }catch{toast('Use o botão de tela cheia do itch.io.')}
+};
+document.addEventListener('fullscreenchange',()=>{$('fullscreen').setAttribute('aria-label',document.fullscreenElement?'Sair da tela cheia':'Entrar em tela cheia')});
 function modal(mode,html){modalMode=mode;$('modalcontent').innerHTML=html;$('modal').hidden=false}
-function closeModal(){modalMode='';$('modal').hidden=true}
+function closeModal(){if(searching&&modalMode==='queue'){cancelQueue();return}modalMode='';$('modal').hidden=true}
 $('close').onclick=closeModal;$('modal').onclick=e=>{if(e.target===$('modal'))closeModal()};document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 function options(){return Object.entries(catalog).map(([k,v])=>`<option value="${k}" ${k===chosen?'selected':''}>${esc(v.name)}</option>`).join('')}
 function bindSelect(){const el=$('fselect');if(el)el.onchange=()=>chosen=el.value}
 function factionModal(){modal('faction',`<h2>Escolher facção</h2><p>Uma nova partida de treino será iniciada.</p><label class="field">Facção</label><select id="fselect">${options()}</select><button class="gold" id="practice">Iniciar treino</button>`);bindSelect();$('practice').onclick=()=>start('practice')}
 $('change').onclick=factionModal;
+async function rankApi(route,method='GET',data){
+ const res=await fetch(API_BASE+'/api/'+route,{method,headers:{...(accountToken?{'X-Account-Token':accountToken}:{}),...(data!==undefined?{'Content-Type':'application/json'}:{})},...(data!==undefined?{body:JSON.stringify(data)}:{})});
+ const json=await res.json();if(!res.ok)throw Error(json.error||'Falha na fila.');return json;
+}
+async function ensureRank(){rankProfile=await rankApi('auth/me');updateAccount()}
+function rankSummary(){return rankProfile?`<div class="rank-summary"><strong>${esc(rankProfile.division)} · ${rankProfile.elo} Elo</strong><span>${rankProfile.wins} vitórias · ${rankProfile.losses} derrotas</span></div>`:''}
+function rankMenu(){
+ modal('rank',`<h2>Partida ranqueada</h2><p>Enfrente jogadores com Elo semelhante.</p>${rankSummary()}<label class="field">Sua facção</label><select id="fselect">${options()}</select><button class="gold" id="queuejoin">Buscar partida</button><button class="outline" id="ladder">Classificação</button>`);
+ bindSelect();$('queuejoin').onclick=joinQueue;$('ladder').onclick=showLadder;
+}
+$('ranked').onclick=async()=>{
+ if(state?.mode==='ranked'&&state.game?.winner===null){showPage('arena');return toast('Sua partida ranqueada está em andamento.')}
+ modal('rankload','<h2>Partida ranqueada</h2><p>Carregando perfil…</p>');
+ try{await ensureRank();const q=await rankApi('queue');if(q.status==='matched'&&q.game.winner===null){enterRanked(q);return}if(q.status==='searching'){searching=true;queueModal(q);return}rankMenu()}catch(e){closeModal();toast(e.message)}
+};
+async function joinQueue(){
+ if(busy)return;busy=true;
+ try{const q=await rankApi('queue','POST',{faction:chosen});if(q.status==='matched')enterRanked(q);else{searching=true;queueModal(q)}}catch(e){toast(e.message)}finally{busy=false}
+}
+function queueModal(q){
+ modal('queue',`<h2>Buscando oponente</h2>${rankSummary()}<p id="queueclock">Tempo de espera · ${q.elapsed||0}s</p><p>A busca se amplia gradualmente.</p><button class="outline" id="queuecancel">Cancelar busca</button>`);
+ $('queuecancel').onclick=cancelQueue;
+}
+async function cancelQueue(){
+ searching=false;try{const q=await rankApi('queue','DELETE');if(q.status==='matched'&&q.game.winner===null){enterRanked(q);return}}catch(e){toast(e.message)}closeModal();
+}
+function enterRanked(q){
+ searching=false;
+ if(session&&session.token!==q.token&&state?.mode!=='ranked')api('leave',{},session.token).catch(()=>{});
+ save(q.token);selected=-1;finger='';accept(q);closeModal();showPage('arena');toast('Partida ranqueada encontrada!');
+}
+async function showLadder(){
+ try{const list=await rankApi('leaderboard');modal('ladder',`<h2>Classificação</h2><div class="ladder-list">${list.length?list.map((p,i)=>`<div class="ladder-row"><b>#${i+1}</b><span>${esc(p.name)}</span><strong>${p.elo} Elo</strong></div>`).join(''):'<p>Nenhum perfil ainda.</p>'}</div><button class="outline" id="rankback">Voltar</button>`);$('rankback').onclick=rankMenu}catch(e){toast(e.message)}
+}
+setInterval(async()=>{
+ if(!searching||rankPollBusy)return;rankPollBusy=true;
+ try{const q=await rankApi('queue');if(q.status==='matched')enterRanked(q);else if(q.status==='searching'){if($('queueclock'))$('queueclock').textContent='Tempo de espera · '+q.elapsed+'s'}else{searching=false;closeModal();toast('Busca encerrada. Inicie novamente.')}}catch{if($('queueclock'))$('queueclock').textContent='Reconectando…'}finally{rankPollBusy=false}
+},2000);
+
 $('online').onclick=()=>{modal('online',`<h2>Multiplayer</h2><p>Crie uma sala ou entre com o código de um amigo.</p><label class="field">Sua facção</label><select id="fselect">${options()}</select><button class="gold" id="create">Criar sala</button><div class="divider"></div><label class="field">Código da sala</label><input id="roomcode" maxlength="6" placeholder="Ex.: A1B2C3" autocomplete="off"><button class="outline" id="join">Entrar na sala</button>`);bindSelect();$('create').onclick=()=>start('online');$('join').onclick=()=>start('join',{code:$('roomcode').value})};
 function waitingModal(){modal('waiting',`<h2>Sala criada</h2><p>Compartilhe este código com seu oponente.</p><h1 style="color:#e5b96d;letter-spacing:5px">${esc(state.code)}</h1><p>Aguardando o segundo jogador…</p><button class="outline" id="copy">Copiar código</button><button class="subtle" id="cancelroom">Cancelar sala</button>`);$('copy').onclick=()=>navigator.clipboard?.writeText(state.code).then(()=>toast('Código copiado.')).catch(()=>toast('Copie o código exibido.'));$('cancelroom').onclick=async()=>{await api('leave',{}).catch(()=>{});storage.remove('runeboard-session');session=null;closeModal();await start('practice')}}
 function showPage(p){page=p;document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===p));$('arena').hidden=p!=='arena';$('extra').hidden=p==='arena';if(p==='collection'){ $('extra').innerHTML=`<div class="eyebrow">ACERVO</div><h2>Coleção de cartas</h2><div class="tabs">${Object.entries(catalog).map(([k,v])=>`<button class="subtle" data-faction="${k}">${esc(v.name)}</button>`).join('')}</div><div id="collectioncards" class="hand"></div>`;const fill=f=>{$('collectioncards').innerHTML=catalog[f].cards.map((c,i)=>cardHTML(c,f,i,false)).join('')};fill(chosen);$('extra').querySelectorAll('[data-faction]').forEach(b=>b.onclick=()=>fill(b.dataset.faction))}
  if(p==='rules')$('extra').innerHTML=`<div class="eyebrow">GUIA DO JOGADOR</div><h2>Como jogar</h2><ol class="rules"><li>Escolha uma facção e entre no treino ou em uma sala multiplayer.</li><li>Selecione uma carta da mão e clique em uma casa dourada. A invocação consome mana.</li><li>Você pode invocar na sua metade até a linha da unidade mais avançada. Novas unidades ampliam sua frente.</li><li>Ao encerrar o turno, suas unidades avançam uma casa em direção à base inimiga. Unidades em confronto trocam dano.</li><li>Uma unidade que atravessa o campo causa dano à base adversária. Reduza seus 20 pontos de vida a zero para vencer.</li><li>A mana máxima cresce a cada turno até 8. A mão é reposta após cada invocação.</li></ol>`}
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
-async function init(){if(REMOTE_REQUIRED&&!API_BASE){$('arena').hidden=true;document.querySelector('.top').hidden=true;$('extra').hidden=false;$('extra').innerHTML='<h2>Servidor não configurado</h2><p>O proprietário deve gerar a versão itch.io com a URL HTTPS do servidor.</p>';return}try{catalog=await api('catalog',undefined,null);const token=storage.get('runeboard-session');if(token){save(token);try{const s=await api('state');accept(s);if(s.waiting)waitingModal()}catch{session=null;storage.remove('runeboard-session')}}if(!session)await start('practice')}catch(e){$('arena').hidden=true;$('extra').hidden=false;$('extra').innerHTML='<h2>Servidor indisponível</h2><p>Verifique a conexão e a configuração HTTPS e CORS do servidor.</p><button class="outline" id="retry">Tentar novamente</button>';$('retry').onclick=()=>location.reload()}}init();
-setInterval(async()=>{if(!session||busy||state?.mode==='practice')return;try{const s=await api('state');const wasWaiting=state?.waiting;accept(s);if(wasWaiting&&!s.waiting){closeModal();toast('Oponente conectado.')}}catch(e){if(state){toast('A sala foi encerrada.');session=null;state=null;storage.remove('runeboard-session');closeModal();await start('practice')}}},1500);
+async function boot(){if(REMOTE_REQUIRED&&!API_BASE){$('arena').hidden=true;document.querySelector('.top').hidden=true;$('extra').hidden=false;$('extra').innerHTML='<h2>Servidor não configurado</h2><p>O proprietário deve gerar a versão itch.io com a URL HTTPS do servidor.</p>';return}try{document.querySelector('.shell').hidden=false;$('authscreen').hidden=true;updateAccount();catalog=await api('catalog',undefined,null);const token=storage.get('runeboard-session');if(token){save(token);try{const s=await api('state');accept(s);if(s.waiting)waitingModal()}catch{session=null;storage.remove('runeboard-session')}}if(!session)await start('practice')}catch(e){$('arena').hidden=true;$('extra').hidden=false;$('extra').innerHTML='<h2>Servidor indisponível</h2><p>Verifique a conexão e a configuração HTTPS e CORS do servidor.</p><button class="outline" id="retry">Tentar novamente</button>';$('retry').onclick=()=>location.reload()}}
+async function init(){
+ if(REMOTE_REQUIRED&&!API_BASE){$('authscreen').innerHTML='<div class="authcard"><h2>Servidor não configurado</h2><p>O proprietário deve gerar a versão itch.io com a URL HTTPS do servidor.</p></div>';return}
+ accountToken=accountStorage.get();
+ if(accountToken){try{rankProfile=await rankApi('auth/me');await boot();return}catch{accountStorage.clear()}}
+ authScreen();
+}
+init();
+setInterval(async()=>{if(!session||busy||state?.mode==='practice'||(state?.game&&state.game.winner!==null))return;try{const s=await api('state');const wasWaiting=state?.waiting;accept(s);if(wasWaiting&&!s.waiting){closeModal();toast('Oponente conectado.')}}catch(e){if(e instanceof TypeError)return;if(state){toast('A sala foi encerrada.');session=null;state=null;storage.remove('runeboard-session');closeModal();await start('practice')}}},1500);

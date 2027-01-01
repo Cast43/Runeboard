@@ -2,3 +2,180 @@
 @media(min-width:1350px){main{padding:32px 45px}.arena-layout{grid-template-columns:minmax(0,1fr) 270px}}@media(max-width:1050px){.sidebar{width:165px;padding:20px 10px}.brand{font-size:13px;gap:5px}.brandmark{width:34px;height:34px}main{padding:20px}.arena-layout{grid-template-columns:minmax(0,1fr) 200px;gap:10px}.panel{padding:11px}}@media(max-width:800px){.shell{display:block}.sidebar{position:static;width:100%;height:auto;flex-direction:row;align-items:center;justify-content:space-between;border-right:0;border-bottom:1px solid var(--line);padding:8px 14px}.navlabel,.sidebottom,.brand small{display:none}.sidebar nav{display:flex}.nav{width:auto;padding:6px;font-size:12px}.nav span{width:auto;font-size:15px;margin-right:3px}.arena-layout{grid-template-columns:1fr}.intel{display:grid;grid-template-columns:1fr 1fr}.logpanel{min-height:0}#log{max-height:135px}main{padding:14px}.pawn{width:clamp(25px,8vw,60px)}}@media(max-width:480px){.brand{font-size:10px}.brandmark{width:26px;height:26px;font-size:20px}.nav span{display:none}.hand{grid-template-columns:repeat(2,1fr)}.cardart{height:80px}.hand-head{align-items:flex-start;flex-direction:column}.actions{width:100%}.intel{grid-template-columns:1fr}.top h1{font-size:28px}.outline{padding:7px}.battle-area{padding:8px}.board{border-width:3px}}
 
 [hidden]{display:none!important}
+
+/* Layout adaptado à área do iframe, inclusive em tela cheia. */
+html{min-height:100%;width:100%}
+body{width:100%;min-height:100vh;min-height:100dvh}
+.header-actions{display:flex;align-items:center;gap:8px}
+#fullscreen{font-size:20px;line-height:1;padding:8px 11px}
+.shell{width:100%;min-height:100dvh}
+main{min-width:0}
+#arena{min-width:0}
+.board{min-width:0;isolation:isolate}
+.tile{container-type:size}
+.pawn{width:min(72cqw,80cqh,68px);min-width:0;border-width:2px}
+.pstat{font-size:clamp(7px,17cqh,10px);padding:0 3px}
+.cardart svg{preserve-aspect-ratio:xMidYMid slice}
+
+/* Em telas largas, o campo ocupa o espaço restante e a mão permanece na tela. */
+@media(min-width:701px) and (min-height:440px){
+ .shell{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+ .sidebar{height:100%;position:static;width:clamp(140px,15vw,205px);padding:clamp(12px,2vh,24px) 12px}
+ .brand{font-size:clamp(11px,1.2vw,16px);gap:7px;letter-spacing:1px}
+ .brandmark{width:34px;height:34px;flex:none;font-size:25px}
+ .navlabel{margin:clamp(16px,4vh,42px) 8px 8px}
+ .nav{padding:8px}
+ main{display:flex;flex-direction:column;flex:1;width:0;max-width:none;min-height:0;padding:clamp(8px,1.6dvh,20px) clamp(10px,2vw,32px);gap:clamp(6px,1.2dvh,14px)}
+ .top{flex:none;margin:0;min-height:0}
+ h1{font-size:clamp(23px,4.2dvh,36px)}
+ .eyebrow{font-size:clamp(8px,1.3dvh,10px)}
+ #arena{display:flex;flex-direction:column;flex:1;min-height:0;gap:clamp(6px,1.2dvh,14px)}
+ .arena-layout{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) clamp(155px,18vw,250px);gap:clamp(8px,1.3vw,18px)}
+ .battle-area{min-height:0;min-width:0;padding:clamp(6px,1.2dvh,15px);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;align-content:stretch}
+ .battle-head{margin:0 0 3px}
+ .enemybar,.playerbar{padding:clamp(2px,.6dvh,7px) 4px;min-height:0}
+ .sigil{width:22px;height:22px;flex:none}
+ .board{aspect-ratio:auto;width:min(100%,calc((100dvh - clamp(205px,30dvh,320px)) * 1.58));height:100%;max-height:100%;justify-self:center;border-width:3px}
+ .intel{min-height:0;overflow:hidden;gap:8px}
+ .panel{padding:clamp(8px,1.4dvh,16px)}
+ .panel-title{margin-bottom:7px;font-size:clamp(11px,1.6dvh,14px)}
+ .divider{margin:clamp(6px,1.4dvh,16px) 0}
+ .logpanel{min-height:0;overflow:hidden;display:flex;flex-direction:column}
+ #log{min-height:0;max-height:none;overflow:auto}
+ .logitem{padding:5px 0}
+ .hand-section{flex:none;margin:0;padding:clamp(6px,1.1dvh,13px) clamp(9px,1.4vw,18px);min-height:0}
+ .hand-head{margin-bottom:clamp(4px,.8dvh,10px)}
+ .hand-head .eyebrow{display:none}
+ h2{font-size:clamp(17px,3dvh,25px);line-height:1.15}
+ .actions{gap:8px}
+ .gold,.mana,.outline{padding:clamp(5px,1dvh,10px) clamp(8px,1.2vw,15px)}
+ .hand{gap:clamp(6px,1vw,12px)}
+ .cardart{height:clamp(42px,11dvh,120px)}
+ .cardart svg{width:100%;height:100%}
+ .cardbody{padding:clamp(3px,.6dvh,8px) 8px}
+ .cardname{font-size:clamp(10px,1.8dvh,14px)}
+ .stats{font-size:clamp(9px,1.5dvh,12px);gap:8px;margin-top:1px}
+ .cost{width:clamp(19px,3dvh,28px);height:clamp(19px,3dvh,28px);top:4px;left:4px;font-size:12px}
+ .hint{margin-top:clamp(3px,.6dvh,8px);font-size:clamp(9px,1.5dvh,12px)}
+ #extra{overflow:auto;min-height:0}
+}
+@media(min-width:701px) and (max-width:1050px) and (min-height:440px){
+ .sidebar{width:125px;padding:10px 7px}
+ .brand{font-size:10px;gap:4px}
+ .brandmark{width:26px;height:28px;font-size:20px}
+ .brand small{font-size:7px;letter-spacing:.7px}
+ .nav{font-size:12px;padding:7px 5px}
+ .nav span{width:19px;font-size:14px}
+ .arena-layout{grid-template-columns:minmax(0,1fr) 145px}
+ .sidebottom{display:none}
+}
+@media(min-width:701px) and (max-height:570px) and (min-height:440px){
+ .top .eyebrow,.hint,.coord,.sidebottom,.navlabel,.logpanel{display:none}
+ .top h1{font-size:22px}
+ .hand-section .cardart{height:clamp(38px,10dvh,60px)}
+ .hand-head h2{font-size:16px}
+ .intel .panel{padding:7px}
+ .panel-title{margin-bottom:4px}
+ .subtle{margin-top:4px;padding:4px 6px}
+ .side-name{gap:4px}
+ .enemybar,.playerbar{font-size:10px}
+ .sigil{width:17px;height:17px}
+}
+@media(max-width:700px), (max-height:439px){
+ .shell{display:block;min-height:100dvh}
+ .sidebar{position:static;width:100%;height:auto;display:flex;flex-direction:row;align-items:center;justify-content:space-between;padding:6px 9px}
+ .brand{font-size:11px;gap:4px;letter-spacing:.6px}
+ .brandmark{width:25px;height:27px;font-size:18px}
+ .brand small,.navlabel,.sidebottom{display:none}
+ .sidebar nav{display:flex;gap:2px}
+ .nav{width:auto;margin:0;padding:5px;font-size:11px}
+ .nav span{width:auto;font-size:13px;margin-right:2px}
+ main{padding:8px;max-width:none;width:100%}
+ .top{margin-bottom:8px;gap:5px}
+ .top .eyebrow{font-size:8px}
+ h1{font-size:24px}
+ .header-actions{gap:4px}
+ .header-actions .outline{padding:6px 8px;font-size:12px}
+ #fullscreen{font-size:17px}
+ #arena,.arena-layout{display:contents}
+ .battle-area{padding:6px;border-radius:9px}
+ .battle-head{margin-bottom:3px}
+ .section-title{font-size:12px}
+ .enemybar,.playerbar{padding:4px 2px;font-size:10px}
+ .sigil{width:19px;height:19px}
+ .board{aspect-ratio:1.35;border-width:3px}
+ .coord{font-size:7px}
+ .hand-section{position:sticky;bottom:0;z-index:2;margin-top:8px;padding:7px;border-radius:9px;box-shadow:0 -5px 16px #10151e88;background:#1b2531}
+ .hand-head{flex-direction:row;align-items:center;gap:4px;margin-bottom:5px}
+ .hand-head .eyebrow{display:none}
+ h2{font-size:17px}
+ .actions{width:auto;gap:4px}
+ .mana,.gold{font-size:11px;padding:5px 7px}
+ .gold span{margin-left:2px}
+ #hand{display:grid;grid-template-columns:repeat(4,minmax(95px,1fr));gap:5px;overflow-x:auto;padding:2px 1px 4px;scroll-snap-type:x proximity}
+ #hand .card{scroll-snap-align:start}
+ .cardart{height:clamp(35px,8dvh,75px)}
+ .cardbody{padding:3px 5px}
+ .cardname{font-size:10px}
+ .stats{font-size:9px;gap:4px;margin-top:1px}
+ .cost{width:18px;height:18px;font-size:10px;top:3px;left:3px}
+ .hint{font-size:9px;margin-top:2px}
+ .intel{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+ .panel{padding:8px}
+ .panel-title{font-size:11px;margin-bottom:5px}
+ .divider{margin:6px 0}
+ .logpanel{min-height:0}
+ #log{max-height:100px}
+ #extra .hand{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:380px){
+ .nav span{display:none}
+ .brand{font-size:9px}
+ .hand-head h2{font-size:14px}
+ .intel{grid-template-columns:1fr}
+}
+@media(min-width:701px) and (min-height:440px){
+ .board{width:auto;height:100%;aspect-ratio:1.58;max-width:100%;align-self:stretch}
+}
+@media(max-width:700px), (max-height:439px){
+ #arena{display:flex;flex-direction:column}
+ .arena-layout{display:contents}
+ .battle-area{order:1}
+ .hand-section{order:2}
+ .intel{order:3}
+}
+@media(max-width:480px) and (min-height:560px){
+ #hand{grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
+ #hand .cardart{height:clamp(32px,6dvh,55px)}
+ #hand .cardname{font-size:11px}
+ #hand .stats{font-size:10px}
+}
+@media(min-width:701px) and (min-height:440px){
+ .shell{display:flex}
+ .sidebar{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;border-right:1px solid var(--line);border-bottom:0}
+ .sidebar nav{display:block}
+ .sidebar .nav{width:100%;display:block}
+ .sidebar .nav span{display:inline-block}
+ .sidebar .brand small{display:block}
+}
+@media(min-width:701px) and (max-width:900px) and (max-height:650px){
+ .sidebar{width:52px;padding:8px 5px;align-items:center}
+ .sidebar .brand{font-size:0;gap:0}
+ .sidebar .brand small,.sidebar .navlabel{display:none}
+ .sidebar nav{width:100%;margin-top:12px}
+ .sidebar .nav{font-size:0;padding:7px 2px;text-align:center}
+ .sidebar .nav span{width:auto;font-size:19px;margin:0}
+ .arena-layout{grid-template-columns:minmax(0,1fr) 140px}
+}
+.rank-summary{display:flex;flex-direction:column;gap:3px;margin:12px 0;padding:12px;border:1px solid #695638;border-radius:9px;background:#342e25;color:#f2cc85}
+.rank-summary span{font-size:12px;color:var(--muted)}
+.ladder-list{max-height:45vh;overflow:auto;margin:12px 0}
+.ladder-row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
+@media(max-width:700px){.header-actions{flex-wrap:wrap;justify-content:flex-end}.top{align-items:flex-start}}
+[hidden]{display:none!important}
+.authscreen{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at top,#293747,#121a24 65%)}
+.authcard{width:min(100%,420px);padding:30px;border:1px solid #344354;border-radius:16px;background:#1b2633;box-shadow:0 20px 60px #0005}
+.authcard h1{margin:16px 0 8px}.authcard p{color:#a8b9cb}.authcard .field{display:block;margin:16px 0}
+.authcard input{display:block;width:100%;box-sizing:border-box;margin-top:7px}
+.authcard .gold,.authcard .subtle{width:100%;margin-top:10px}
+.authcard .autherror{color:#ffac9e;min-height:1em;font-size:.9rem}
