@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createGame,starterDeck,play,endTurn,view} from '../game.js';
+import {movementPath} from '../public/motion.js';
+test('placement and own turn publish ordered movement paths',()=>{
+ const g=createGame('iron','wild',[starterDeck('iron').cards.slice(0,6),starterDeck('wild').cards.slice(0,6)]);
+ g.players[0].hand=['guard'];g.players[0].mana=8;
+ play(g,0,0,0,0);
+ const first=view(g,0).motions.at(-1);
+ assert.equal(first.kind,'move');
+ assert.deepEqual(movementPath([first]),[{x:0,y:0},{x:0,y:1}]);
+ endTurn(g,0);assert.equal(g.motionSeq,1);
+ endTurn(g,1);
+ const next=view(g,1).motions.at(-1);
+ assert.equal(next.seq,2);assert.equal(next.id,first.id);
+ assert.deepEqual(movementPath([first,next]),[{x:0,y:0},{x:0,y:1},{x:0,y:2}]);
+});
+test('surviving attackers return to their square and base attacks leave the board',()=>{
+ const g=createGame();
+ g.board=[{id:1,card:'guard',side:0,x:0,y:1,atk:2,hp:5},{id:2,card:'warden',side:1,x:0,y:2,atk:1,hp:5}];
+ g.turn=1;endTurn(g,1);
+ const attack=g.motions.at(-1);
+ assert.equal(attack.kind,'attack');
+ assert.deepEqual(movementPath([attack]),[{x:0,y:1},{x:0,y:2},{x:0,y:1}]);
+ g.board=[{id:3,card:'guard',side:0,x:2,y:4,atk:2,hp:4}];
+ g.turn=1;endTurn(g,1);
+ const base=g.motions.at(-1);
+ assert.equal(base.kind,'base');assert.equal(base.end,null);
+ assert.deepEqual(base.to,{x:2,y:5});
+});
