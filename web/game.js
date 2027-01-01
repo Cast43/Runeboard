@@ -1,6 +1,8 @@
 import { randomInt } from 'node:crypto';
 export const MAP_WIDTH=4;
 export const MAP_HEIGHT=5;
+export const MAX_RUNES=8;
+function runeCapacity(turns,side){return turns?Math.min(MAX_RUNES,2+turns+side):0}
 export const factions = {
   iron: {name:'Legião de Ferro', color:'#d9a85f', cards:[
     {id:'guard',name:'Guardião Rúnico',cost:2,atk:2,hp:4,art:'guard',desc:'Uma muralha de aço e runas.'},
@@ -141,7 +143,7 @@ function begin(g){
   const side=u.side;deal(g,u,1);if(g.board.includes(u))u.poison--;
   for(const v of g.board.filter(v=>v.side!==side&&statsFor(g,v).leech))v.hp=Math.min(v.maxHp??statsFor(g,v).hp,v.hp+1);
  }
- p.turns++;p.mana=Math.min(9,2+p.turns);
+ p.turns++;p.mana=runeCapacity(p.turns,g.turn);
  while(p.hand.length<(p.handLimit||4)){const before=p.hand.length;draw(p);if(p.hand.length===before)break;}
  log(g,`Turno de ${g.turn===0?'Azul':'Vermelho'} · ${p.mana} de runas`,'turn');
  advanceUnits(g,g.turn);
@@ -357,4 +359,4 @@ export function botMove(g){
  }
  endTurn(g,1);
 }
-export function view(g,side){return {width:MAP_WIDTH,height:MAP_HEIGHT,side,turn:g.turn,round:g.round,winner:g.winner,board:g.board.map(u=>({...u,atk:attackValue(g,u)})),log:g.log,motionSeq:g.motionSeq||0,motions:g.motions||[],allyTargets:g.board.filter(u=>u.side===side).map(({x,y})=>({x,y})),targets:g.turn===side&&g.winner===null?spellTargets(g,side):[],legal:g.turn===side&&g.winner===null?legalCells(g,side):[],players:g.players.map((p,i)=>({faction:p.faction,hp:p.hp,mana:p.mana,runes:p.mana,maxRunes:p.turns?Math.min(9,2+p.turns):0,turns:p.turns,deckCount:p.deck.length,handCount:p.hand.length,...(i===side?{hand:p.hand.map(id=>cardFor(p,id))}:{})}))}}
+export function view(g,side){return {width:MAP_WIDTH,height:MAP_HEIGHT,side,turn:g.turn,round:g.round,winner:g.winner,board:g.board.map(u=>({...u,atk:attackValue(g,u)})),log:g.log,motionSeq:g.motionSeq||0,motions:g.motions||[],allyTargets:g.board.filter(u=>u.side===side).map(({x,y})=>({x,y})),targets:g.turn===side&&g.winner===null?spellTargets(g,side):[],legal:g.turn===side&&g.winner===null?legalCells(g,side):[],players:g.players.map((p,i)=>({faction:p.faction,hp:p.hp,mana:p.mana,runes:p.mana,maxRunes:runeCapacity(p.turns,i),turns:p.turns,deckCount:p.deck.length,handCount:p.hand.length,...(i===side?{hand:p.hand.map(id=>cardFor(p,id))}:{})}))}}
