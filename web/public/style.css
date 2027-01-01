@@ -254,3 +254,14 @@ main{min-width:0}
 .pawn-status{position:absolute;top:-5px;left:0;right:0;display:flex;justify-content:center;gap:2px;color:#b8eaff;text-shadow:0 1px 3px #000;font-size:11px;font-weight:800;white-space:nowrap;pointer-events:none}
 .frozen-unit{box-shadow:0 0 0 2px #a5e8ff,0 0 12px #59cfff}
 .poisoned-unit .pawn-art{box-shadow:inset 0 0 9px #65ed55}
+.ranking-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}
+.ranking-table{margin:16px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.ranking-row{display:grid;grid-template-columns:75px minmax(0,1fr) 75px 65px;align-items:center;gap:8px;padding:12px;border-bottom:1px solid var(--line);background:#202a38}
+.ranking-row:last-child{border-bottom:0}
+.ranking-row small{display:block;color:var(--muted);font-size:11px}
+.ranking-label{background:#17212d;color:var(--muted);font-size:11px;font-weight:700}
+.ranking-position{color:#aebbd0}
+.podium-0{color:#f4cc7f}.podium-1{color:#d5dce6}.podium-2{color:#d99d73}
+.ranking-mine{background:#343026}
+#ranking-results{margin-top:12px}
+@media(max-width:480px){.ranking-row{grid-template-columns:48px minmax(0,1fr) 52px 40px;padding:8px;gap:4px;font-size:12px}}
