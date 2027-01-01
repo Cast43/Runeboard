@@ -119,9 +119,15 @@ export function play(g,side,index,x,y){
   if(target.hp<=0){death(g,target,{x:target.x,y:target.y});g.board=g.board.filter(u=>u!==target);}
   log(g,c.name+' causou '+c.damage+' de dano à unidade inimiga.','damage');
  }else{
-  g.board.push({id:g.nextId++,card:c.id,side,x,y,hp:c.hp,atk:c.atk});
+  const unit={id:g.nextId++,card:c.id,side,x,y,hp:c.hp,atk:c.atk};
+  g.board.push(unit);
   log(g,(side===0?'Azul':'Vermelho')+' invocou '+c.name,'play');
-  advanceUnits(g,side,g.nextId-1);
+  // Resolve one adjacent enemy on placement. Prefer forward, then left, right, rear.
+  const dir=side===0?1:-1;
+  const adjacent=[[x,y+dir],[x-1,y],[x+1,y],[x,y-dir]]
+   .map(([cx,cy])=>g.board.find(v=>v.side!==side&&v.x===cx&&v.y===cy)).find(Boolean);
+  if(adjacent)resolveCombat(g,unit,adjacent);
+  else advanceUnits(g,side,unit.id);
  }
 }
 function motion(g,u,from,to,kind,end){
@@ -132,6 +138,18 @@ function motion(g,u,from,to,kind,end){
 function death(g,u,position,delay=0){
  motion(g,{...u,hp:0},position,position,'death',null);
  g.motions[g.motions.length-1].delay=delay;
+}
+function resolveCombat(g,u,target){
+ const from={x:u.x,y:u.y},to={x:target.x,y:target.y},oldHp=u.hp;
+ target.hp-=u.atk;u.hp-=target.atk;log(g,'Confronto entre unidades','damage');
+ if(target.hp<=0){
+  g.board=g.board.filter(v=>v!==target);
+  if(u.hp>0){u.x=to.x;u.y=to.y}
+ }
+ if(u.hp<=0)g.board=g.board.filter(v=>v!==u);
+ motion(g,{...u,hp:oldHp},from,to,'attack',u.hp>0?{x:u.x,y:u.y}:null);
+ if(target.hp<=0)death(g,target,to,280);
+ if(u.hp<=0)death(g,u,to);
 }
 // Advance furthest units first, once per trigger. A placement advances only the new unit.
 function advanceUnits(g,side,onlyId=null){
@@ -153,13 +171,7 @@ function advanceUnits(g,side,onlyId=null){
   const target=g.board.find(v=>v.x===u.x&&v.y===ny);
   if(!target){motion(g,u,from,to,'move',to);u.y=ny;continue}
   if(target.side===side)continue;
-  const oldHp=u.hp;
-  target.hp-=u.atk;u.hp-=target.atk;log(g,'Confronto entre unidades','damage');
-  if(target.hp<=0){g.board=g.board.filter(v=>v!==target);if(u.hp>0)u.y=ny}
-  if(u.hp<=0)g.board=g.board.filter(v=>v!==u);
-  motion(g,{...u,hp:oldHp},from,to,'attack',u.hp>0?{x:u.x,y:u.y}:null);
-  if(target.hp<=0)death(g,target,to,280);
-  if(u.hp<=0)death(g,u,to);
+  resolveCombat(g,u,target);
  }
 }
 export function endTurn(g,side){
