@@ -86,3 +86,7 @@ Se `DATABASE_URL` não estiver configurada no Render, o cadastro e o jogo ficam 
 Os resultados são gravados em transações e identificados por partida para impedir duplicação de Elo. A fila e as partidas em andamento continuam na memória e são encerradas se o servidor reiniciar. Use uma única instância do servidor.
 
 Para testar com um banco de testes isolado, execute `TEST_DATABASE_URL=... npm test`. O teste cria tabelas e perfis nesse banco. Não aponte o teste para produção.
+
+## Movimento
+
+A unidade invocada avança uma casa imediatamente. No início de cada turno, as unidades do jogador da vez avançam uma casa, começando pelas mais próximas da base inimiga. Encerrar o turno não move as unidades do jogador que encerrou. Combates e dano à base são resolvidos durante esses avanços.

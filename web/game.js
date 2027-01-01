@@ -89,7 +89,12 @@ function draw(p){
 }
 export function cardFor(p,id){return factions[p.faction].cards.find(c=>c.id===id)||neutralCards.find(c=>c.id===id)}
 function log(g,message,kind='info'){g.log.unshift({message,kind});g.log=g.log.slice(0,30)}
-function begin(g){const p=g.players[g.turn];p.turns++;p.mana=Math.min(8,2+p.turns);while(p.hand.length<(p.handLimit||4)){const before=p.hand.length;draw(p);if(p.hand.length===before)break;}log(g,`Turno de ${g.turn===0?'Azul':'Vermelho'} · ${p.mana} de mana`,'turn')}
+function begin(g){
+ const p=g.players[g.turn];p.turns++;p.mana=Math.min(8,2+p.turns);
+ while(p.hand.length<(p.handLimit||4)){const before=p.hand.length;draw(p);if(p.hand.length===before)break;}
+ log(g,`Turno de ${g.turn===0?'Azul':'Vermelho'} · ${p.mana} de mana`,'turn');
+ advanceUnits(g,g.turn);
+}
 export function createGame(f1='iron',f2='wild',decks=null){const g={players:[player(f1,decks?.[0]),player(f2,decks?.[1])],board:[],turn:0,round:1,winner:null,log:[],nextId:1};if(!decks)for(const side of [0,1]){for(const [x,idx] of [[1,0],[3,1]]){const c=factions[g.players[side].faction].cards[idx];g.board.push({id:g.nextId++,card:c.id,side,x,y:side===0?1:3,hp:c.hp,atk:c.atk})}}log(g,decks?'Campo preparado.':'Exércitos posicionados no campo.','info');begin(g);return g}
 export function legalCells(g,side){const own=g.board.filter(u=>u.side===side);const frontier=own.length?(side===0?Math.max(...own.map(u=>u.y)):Math.min(...own.map(u=>u.y))):(side===0?0:MAP_HEIGHT-1);const limit=side===0?Math.min(frontier,MAP_HEIGHT-2):Math.max(frontier,1);const cells=[];for(let y=0;y<MAP_HEIGHT;y++)for(let x=0;x<MAP_WIDTH;x++)if((side===0?y<=limit:y>=limit)&&!g.board.some(u=>u.x===x&&u.y===y))cells.push({x,y});return cells}
 export function spellTargets(g,side){
@@ -116,19 +121,36 @@ export function play(g,side,index,x,y){
  }else{
   g.board.push({id:g.nextId++,card:c.id,side,x,y,hp:c.hp,atk:c.atk});
   log(g,(side===0?'Azul':'Vermelho')+' invocou '+c.name,'play');
+  advanceUnits(g,side,g.nextId-1);
  }
 }
-export function endTurn(g,side){if(g.winner!==null||g.turn!==side)throw Error('Aguarde seu turno.');
+// Advance furthest units first, once per trigger. A placement advances only the new unit.
+function advanceUnits(g,side,onlyId=null){
  const enemy=1-side,dir=side===0?1:-1;
- // Units advance at the end of their owner's turn, furthest first.
- const order=g.board.filter(u=>u.side===side).sort((a,b)=>dir*(b.y-a.y)||a.x-b.x);
- for(const u of order){if(!g.board.includes(u))continue;const ny=u.y+dir;if(ny<0||ny>=MAP_HEIGHT){g.players[enemy].hp=Math.max(0,g.players[enemy].hp-u.atk);g.board=g.board.filter(v=>v!==u);log(g,`Base ${enemy===0?'Azul':'Vermelha'} sofreu ${u.atk} de dano`,'damage');if(g.players[enemy].hp===0){g.winner=side;log(g,'Partida encerrada','damage');return}continue}
- const target=g.board.find(v=>v.x===u.x&&v.y===ny);
- if(!target){u.y=ny;continue}if(target.side===side)continue;
- target.hp-=u.atk;u.hp-=target.atk;log(g,'Confronto entre unidades','damage');
- if(target.hp<=0){g.board=g.board.filter(v=>v!==target);if(u.hp>0)u.y=ny}if(u.hp<=0)g.board=g.board.filter(v=>v!==u);
+ const order=g.board.filter(u=>u.side===side&&(onlyId===null||u.id===onlyId))
+  .sort((a,b)=>dir*(b.y-a.y)||a.x-b.x);
+ for(const u of order){
+  if(g.winner!==null||!g.board.includes(u))continue;
+  const ny=u.y+dir;
+  if(ny<0||ny>=MAP_HEIGHT){
+   g.players[enemy].hp=Math.max(0,g.players[enemy].hp-u.atk);
+   g.board=g.board.filter(v=>v!==u);
+   log(g,`Base ${enemy===0?'Azul':'Vermelha'} sofreu ${u.atk} de dano`,'damage');
+   if(g.players[enemy].hp===0){g.winner=side;log(g,'Partida encerrada','damage');return}
+   continue;
+  }
+  const target=g.board.find(v=>v.x===u.x&&v.y===ny);
+  if(!target){u.y=ny;continue}
+  if(target.side===side)continue;
+  target.hp-=u.atk;u.hp-=target.atk;log(g,'Confronto entre unidades','damage');
+  if(target.hp<=0){g.board=g.board.filter(v=>v!==target);if(u.hp>0)u.y=ny}
+  if(u.hp<=0)g.board=g.board.filter(v=>v!==u);
  }
- g.turn=enemy;if(enemy===0)g.round++;begin(g)
+}
+export function endTurn(g,side){
+ if(g.winner!==null||g.turn!==side)throw Error('Aguarde seu turno.');
+ g.turn=1-side;if(g.turn===0)g.round++;
+ begin(g);
 }
 export function botMove(g){
  if(g.winner!==null||g.turn!==1)return;
@@ -143,6 +165,7 @@ export function botMove(g){
   const c=cardFor(p,p.hand[idx]),choices=c.type==='spell'?targets:cells;
   choices.sort((a,b)=>a.y-b.y||Math.abs(a.x-(MAP_WIDTH-1)/2)-Math.abs(b.x-(MAP_WIDTH-1)/2));
   play(g,1,idx,choices[0].x,choices[0].y);
+  if(g.winner!==null)return;
  }
  endTurn(g,1);
 }
