@@ -1,4 +1,5 @@
 import {art} from './art.js';
+import {animateMovements} from './motion.js';
 import {API_BASE,REMOTE_REQUIRED} from './config.js';
 const $=id=>document.getElementById(id);
 const memory=new Map();
@@ -69,9 +70,16 @@ function render(){if(state?.waiting){$('status').innerHTML='<div class="statusli
  const selectedCard=own.hand?.[selected],targets=selectedCard?.type==='spell'?g.targets:g.legal;
  const legal=new Set(myTurn&&selected>=0?(targets||[]).map(c=>c.x+','+c.y):[]);
  const width=g.width||4,height=g.height||5;
- let tiles='';for(let row=0;row<height;row++)for(let col=0;col<width;col++){const x=me===0?col:width-1-col,y=me===0?height-1-row:row,u=g.board.find(u=>u.x===x&&u.y===y);let pawn='';if(u){const [c,f]=lookup(u.card);if(c)pawn=`<div class="pawn ${u.side===me?'':'red'}" title="${esc(c.name)}">${art(c.art,f,'unit'+u.id)}<span class="pstat">${u.atk} ⚔ · ${u.hp} ♥</span></div>`}
+ let tiles='';for(let row=0;row<height;row++)for(let col=0;col<width;col++){const x=me===0?col:width-1-col,y=me===0?height-1-row:row,u=g.board.find(u=>u.x===x&&u.y===y);let pawn='';if(u){const [c,f]=lookup(u.card);if(c)pawn=`<div data-unit="${u.id}" class="pawn ${u.side===me?'':'red'}" title="${esc(c.name)}">${art(c.art,f,'unit'+u.id)}<span class="pstat">${u.atk} ⚔ · ${u.hp} ♥</span></div>`}
  tiles+=`<button class="tile ${row===0?'enemyzone':row===4?'allyzone':''} ${legal.has(x+','+y)?(selectedCard?.type==='spell'?'spell-target':'legal'):''}" data-x="${x}" data-y="${y}" aria-label="Casa ${col+1}, ${row+1}${u?', ocupada':''}"><span class="coord">${String.fromCharCode(65+col)}${row+1}</span>${pawn}</button>`}
  $('board').innerHTML=tiles;
+ animateMovements($('board'),g,session?.token,event=>{
+  const [c,f]=lookup(event.card);if(!c)return null;
+  const ghost=document.createElement('div');
+  ghost.className='pawn '+(event.side===me?'':'red');
+  ghost.innerHTML=art(c.art,f,'motion'+event.id)+'<span class="pstat">'+event.atk+' ⚔ · '+event.hp+' ♥</span>';
+  return ghost;
+ });
  $('hand').innerHTML=own.hand.map((c,i)=>cardHTML(c,own.faction,i)).join('');
  $('hint').textContent=selectedCard?.type==='spell'?'Escolha uma unidade inimiga destacada.':selected>=0?'Carta selecionada. Escolha uma casa dourada no campo.':'Selecione uma carta e depois uma casa iluminada para invocar.';
  $('log').innerHTML=g.log.map(l=>`<div class="logitem"><span class="logdot">${l.kind==='damage'?'✦':l.kind==='turn'?'◷':'◆'}</span><span>${esc(l.message)}</span></div>`).join('');
