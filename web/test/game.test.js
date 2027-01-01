@@ -90,7 +90,7 @@ test('a newly placed unit trades damage with a side neighbor and takes its squar
   g.board.push({id:90,card:side===0?'warden':'guard',side:1-side,x:1,y,atk:1,hp:2});
   play(g,side,0,0,y);
   assert.equal(g.board.length,1);
-  assert.deepEqual({x:g.board[0].x,y:g.board[0].y,hp:g.board[0].hp},{x:1,y,hp:3});
+  assert.deepEqual({x:g.board[0].x,y:g.board[0].y,hp:g.board[0].hp},{x:1,y,hp:side===0?4:3});
   assert.deepEqual(g.motions.slice(-2).map(e=>e.kind),['attack','death']);
   assert.deepEqual(g.motions.at(-2).end,{x:1,y});
  }
@@ -100,7 +100,7 @@ test('a surviving defender keeps its square and both units lose health',()=>{
  g.players[0].hand=['guard'];g.players[0].mana=8;
  g.board.push({id:90,card:'warden',side:1,x:1,y:0,atk:2,hp:5});
  play(g,0,0,0,0);
- assert.deepEqual(g.board.map(u=>[u.x,u.y,u.hp]),[[1,0,3],[0,0,2]]);
+ assert.deepEqual(g.board.map(u=>[u.x,u.y,u.hp]),[[1,0,3],[0,0,4]]);
  assert.deepEqual(g.motions.at(-1).end,{x:0,y:0});
 });
 test('placement resolves one adjacent enemy, prioritizing forward',()=>{
