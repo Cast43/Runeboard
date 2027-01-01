@@ -132,3 +132,12 @@ test('deploy effects buff allies, summon recruits and damage surrounding troops'
  assert.equal(g.board.find(u=>u.id===90).hp,1);
  assert.ok(!g.board.some(u=>u.id===91));
 });
+test('runes refill each turn and cap at nine',()=>{
+ const g=createGame();
+ assert.equal(view(g,0).players[0].maxRunes,3);
+ assert.equal(view(g,0).players[1].maxRunes,0);
+ for(let i=0;i<12;i++){endTurn(g,0);endTurn(g,1)}
+ assert.equal(g.players[0].mana,9);
+ assert.equal(view(g,0).players[0].runes,9);
+ assert.equal(view(g,0).players[0].maxRunes,9);
+});
