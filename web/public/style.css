@@ -179,3 +179,14 @@ main{min-width:0}
 .authcard input{display:block;width:100%;box-sizing:border-box;margin-top:7px}
 .authcard .gold,.authcard .subtle{width:100%;margin-top:10px}
 .authcard .autherror{color:#ffac9e;min-height:1em;font-size:.9rem}
+.deck-list{display:grid;gap:8px;margin:14px 0 24px}
+.deck-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--line);border-radius:9px;background:#202a38}
+.deck-row small{display:block;color:var(--muted);margin-top:3px}
+.deck-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:12px;margin-top:16px}
+.deck-choice{padding:5px;border:1px solid var(--line);border-radius:10px;cursor:pointer;min-width:0}
+.deck-choice .card{width:100%}
+.deck-choice .subtle{width:100%}
+.deck-choice.picked{border-color:var(--gold);background:#393126}
+.deck-actions{margin:10px 0}
+#deckname,#deckfaction{display:block;width:min(100%,420px);padding:9px;margin:5px 0 12px;border:1px solid #526074;border-radius:7px;background:#151d28;color:var(--text)}
+@media(max-width:700px){.deck-row{flex-wrap:wrap}.sidebar nav{flex-wrap:wrap;justify-content:flex-end}.deck-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}

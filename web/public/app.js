@@ -46,6 +46,7 @@ $('logout').onclick=async()=>{
  await api('auth/logout',{},null).catch(()=>{});
  accountStorage.clear();rankProfile=null;session=null;state=null;searching=false;storage.remove('runeboard-session');authMode(false);authScreen();
 };
+let decks=[],selectedDeck="starter:iron",draft=null;
 let catalog={},session=null,state=null,selected=-1,page='arena',finger='',busy=false,modalMode='',chosen='iron',toastTimer;
 const symbols={iron:'♜',wild:'❧',frost:'❄'};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -54,7 +55,7 @@ function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');
 function save(token){session={token};storage.set('runeboard-session',token)}
 function accept(s){if(s.ranked?.players&&s.side!==undefined){rankProfile=s.ranked.players[s.side];updateAccount()}state=s;const f=JSON.stringify(s);if(f!==finger){finger=f;render()}}
 async function start(mode,extra={}){if(busy)return;
- if(state?.mode==='ranked'&&state.game?.winner===null&&!confirm('Sair da partida ranqueada conta como derrota. Continuar?'))return;busy=true;try{const old=session?.token;const s=await api(mode==='join'?'join':'rooms',mode==='join'?{code:extra.code,faction:chosen}:{mode,faction:chosen},null);if(old)api('leave',{},old).catch(()=>{});save(s.token);selected=-1;finger='';accept(s);if(s.waiting)waitingModal();else closeModal();showPage('arena')}catch(e){toast(e.message)}finally{busy=false;if(state?.game) $('end').disabled=state.game.turn!==state.game.side||state.game.winner!==null}}
+ if(state?.mode==='ranked'&&state.game?.winner===null&&!confirm('Sair da partida ranqueada conta como derrota. Continuar?'))return;busy=true;try{const old=session?.token;const s=await api(mode==='join'?'join':'rooms',mode==='join'?{code:extra.code,deckId:selectedDeck}:{mode,deckId:selectedDeck},null);if(old)api('leave',{},old).catch(()=>{});save(s.token);selected=-1;finger='';accept(s);if(s.waiting)waitingModal();else closeModal();showPage('arena')}catch(e){toast(e.message)}finally{busy=false;if(state?.game) $('end').disabled=state.game.turn!==state.game.side||state.game.winner!==null}}
 function factionOf(id){return catalog[id]||catalog.iron}
 function lookup(id){for(const [f,v] of Object.entries(catalog)){const c=v.cards.find(c=>c.id===id);if(c)return [c,f]}return [null,'iron']}
 function cardHTML(c,f,i,selectable=true){return `<button class="card ${selectable&&selected===i?'selected':''}" ${selectable?'data-card="'+i+'"':''} aria-label="${esc(c.name)}, custo ${c.cost}"><div class="cardart">${art(c.art,f,'card'+i+f)}</div><span class="cost">${c.cost}</span><div class="cardbody"><div class="cardname">${esc(c.name)}</div><div class="stats"><span class="atk">⚔ ${c.atk} ataque</span><span class="hp">♥ ${c.hp} vida</span></div></div></button>`}
@@ -89,9 +90,56 @@ document.addEventListener('fullscreenchange',()=>{$('fullscreen').setAttribute('
 function modal(mode,html){modalMode=mode;$('modalcontent').innerHTML=html;$('modal').hidden=false}
 function closeModal(){if(searching&&modalMode==='queue'){cancelQueue();return}modalMode='';$('modal').hidden=true}
 $('close').onclick=closeModal;$('modal').onclick=e=>{if(e.target===$('modal'))closeModal()};document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
-function options(){return Object.entries(catalog).map(([k,v])=>`<option value="${k}" ${k===chosen?'selected':''}>${esc(v.name)}</option>`).join('')}
-function bindSelect(){const el=$('fselect');if(el)el.onchange=()=>chosen=el.value}
-function factionModal(){modal('faction',`<h2>Escolher facção</h2><p>Uma nova partida de treino será iniciada.</p><label class="field">Facção</label><select id="fselect">${options()}</select><button class="gold" id="practice">Iniciar treino</button>`);bindSelect();$('practice').onclick=()=>start('practice')}
+function allDecks(){
+ return [...Object.entries(catalog).map(([f,v])=>({id:'starter:'+f,name:'Inicial · '+v.name,faction:f,cards:v.cards.map(c=>c.id)})),...decks];
+}
+function currentDeck(){return allDecks().find(d=>d.id===selectedDeck)||allDecks()[0]}
+function options(){
+ return allDecks().map(d=>'<option value="'+esc(d.id)+'" '+(d.id===selectedDeck?'selected':'')+'>'+esc(d.name)+' · '+esc(catalog[d.faction].name)+'</option>').join('');
+}
+function selectDeck(id){
+ selectedDeck=id;chosen=currentDeck()?.faction||'iron';
+ try{if(rankProfile)localStorage.setItem('runeboard-selected-deck:'+rankProfile.id,id)}catch{}
+}
+function bindSelect(){const el=$('fselect');if(el)el.onchange=()=>selectDeck(el.value)}
+async function loadDecks(){
+ decks=await rankApi('decks');
+ let saved;try{saved=localStorage.getItem('runeboard-selected-deck:'+rankProfile.id)}catch{}
+ selectDeck(allDecks().some(d=>d.id===saved)?saved:'starter:iron');
+}
+function deckPage(){
+ const container=$('extra');
+ if(!draft){
+  const rows=decks.map(d=>'<div class="deck-row"><div><strong>'+esc(d.name)+'</strong><small>'+esc(catalog[d.faction].name)+' · '+d.cards.length+' cartas</small></div><div><button class="outline" data-use="'+esc(d.id)+'">'+(selectedDeck===d.id?'Selecionado':'Selecionar')+'</button> <button class="outline" data-edit="'+esc(d.id)+'">Editar</button> <button class="subtle" data-delete="'+esc(d.id)+'">Excluir</button></div></div>').join('');
+  const starters=allDecks().filter(d=>d.id.startsWith('starter:')).map(d=>'<div class="deck-row"><span>'+esc(d.name)+' · 12 cartas</span><button class="outline" data-copydeck="'+d.id+'" '+(decks.length>=20?'disabled':'')+'>Personalizar</button></div>').join('');
+  container.innerHTML='<div class="eyebrow">SEU EXÉRCITO</div><h2>Meus decks</h2><p>Até 20 decks personalizados, com até 12 cartas de uma única facção.</p><button class="gold" id="newdeck" '+(decks.length>=20?'disabled':'')+'>Criar deck · '+decks.length+'/20</button><div class="deck-list">'+(rows||'<p>Você ainda não criou decks personalizados.</p>')+'</div><h2>Decks iniciais</h2><div class="deck-list">'+starters+'</div>';
+  $('newdeck').onclick=()=>{draft={name:'',faction:chosen,cards:[]};deckPage()};
+  container.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{selectDeck(b.dataset.use);deckPage();toast('Deck selecionado.')});
+  container.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{draft=structuredClone(decks.find(d=>d.id===b.dataset.edit));deckPage()});
+  container.querySelectorAll('[data-copydeck]').forEach(b=>b.onclick=()=>{const d=allDecks().find(v=>v.id===b.dataset.copydeck);draft={name:d.name,faction:d.faction,cards:[...d.cards]};deckPage()});
+  container.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{
+   if(!confirm('Excluir este deck?'))return;
+   try{await rankApi('decks/'+b.dataset.delete,'DELETE');decks=await rankApi('decks');if(selectedDeck===b.dataset.delete)selectDeck('starter:iron');deckPage();toast('Deck excluído.')}catch(e){toast(e.message)}
+  });
+  return;
+ }
+ const factionsHtml=Object.entries(catalog).map(([f,v])=>'<option value="'+f+'" '+(draft.faction===f?'selected':'')+'>'+esc(v.name)+'</option>').join('');
+ const cardsHtml=catalog[draft.faction].cards.map((c,i)=>{
+  const picked=draft.cards.includes(c.id);
+  return '<div class="deck-choice '+(picked?'picked':'')+'" data-pick="'+c.id+'">'+cardHTML(c,draft.faction,i,false)+'<button class="subtle" aria-pressed="'+picked+'">'+(picked?'Remover':'Adicionar')+'</button></div>';
+ }).join('');
+ container.innerHTML='<div class="eyebrow">CONSTRUÇÃO DE DECK</div><h2>'+(draft.id?'Editar deck':'Criar deck')+'</h2><label class="field">Nome do deck<input id="deckname" maxlength="40" value="'+esc(draft.name)+'" placeholder="Nome do deck"></label><label class="field">Facção<select id="deckfaction">'+factionsHtml+'</select></label><p>'+draft.cards.length+'/12 cartas selecionadas</p><div class="deck-actions"><button class="gold" id="savedeck">Salvar deck</button> <button class="outline" id="canceldeck">Voltar</button></div><div class="deck-cards">'+cardsHtml+'</div>';
+ $('deckname').oninput=e=>draft.name=e.target.value;
+ $('deckfaction').onchange=e=>{draft.faction=e.target.value;draft.cards=[];deckPage()};
+ $('canceldeck').onclick=()=>{draft=null;deckPage()};
+ container.querySelectorAll('[data-pick]').forEach(el=>el.onclick=()=>{const id=el.dataset.pick;if(draft.cards.includes(id))draft.cards=draft.cards.filter(v=>v!==id);else if(draft.cards.length<12)draft.cards.push(id);deckPage()});
+ $('savedeck').onclick=async()=>{
+  if(!draft.name.trim()||!draft.cards.length)return toast('Informe um nome e selecione ao menos uma carta.');
+  $('savedeck').disabled=true;
+  try{await rankApi('decks','POST',draft);decks=await rankApi('decks');if(selectedDeck===draft.id)selectDeck(selectedDeck);draft=null;deckPage();toast('Deck salvo.')}catch(e){toast(e.message);$('savedeck').disabled=false}
+ };
+}
+function factionModal(){modal('faction',`<h2>Escolher deck</h2><p>Uma nova partida de treino será iniciada.</p><label class="field">Seu deck</label><select id="fselect">${options()}</select><button class="gold" id="practice">Iniciar treino</button>`);bindSelect();$('practice').onclick=()=>start('practice')}
 $('change').onclick=factionModal;
 async function rankApi(route,method='GET',data){
  const res=await fetch(API_BASE+'/api/'+route,{method,headers:{...(accountToken?{'X-Account-Token':accountToken}:{}),...(data!==undefined?{'Content-Type':'application/json'}:{})},...(data!==undefined?{body:JSON.stringify(data)}:{})});
@@ -100,7 +148,7 @@ async function rankApi(route,method='GET',data){
 async function ensureRank(){rankProfile=await rankApi('auth/me');updateAccount()}
 function rankSummary(){return rankProfile?`<div class="rank-summary"><strong>${esc(rankProfile.division)} · ${rankProfile.elo} Elo</strong><span>${rankProfile.wins} vitórias · ${rankProfile.losses} derrotas</span></div>`:''}
 function rankMenu(){
- modal('rank',`<h2>Partida ranqueada</h2><p>Enfrente jogadores com Elo semelhante.</p>${rankSummary()}<label class="field">Sua facção</label><select id="fselect">${options()}</select><button class="gold" id="queuejoin">Buscar partida</button><button class="outline" id="ladder">Classificação</button>`);
+ modal('rank',`<h2>Partida ranqueada</h2><p>Enfrente jogadores com Elo semelhante.</p>${rankSummary()}<label class="field">Seu deck</label><select id="fselect">${options()}</select><button class="gold" id="queuejoin">Buscar partida</button><button class="outline" id="ladder">Classificação</button>`);
  bindSelect();$('queuejoin').onclick=joinQueue;$('ladder').onclick=showLadder;
 }
 $('ranked').onclick=async()=>{
@@ -110,7 +158,7 @@ $('ranked').onclick=async()=>{
 };
 async function joinQueue(){
  if(busy)return;busy=true;
- try{const q=await rankApi('queue','POST',{faction:chosen});if(q.status==='matched')enterRanked(q);else{searching=true;queueModal(q)}}catch(e){toast(e.message)}finally{busy=false}
+ try{const q=await rankApi('queue','POST',{deckId:selectedDeck});if(q.status==='matched')enterRanked(q);else{searching=true;queueModal(q)}}catch(e){toast(e.message)}finally{busy=false}
 }
 function queueModal(q){
  modal('queue',`<h2>Buscando oponente</h2>${rankSummary()}<p id="queueclock">Tempo de espera · ${q.elapsed||0}s</p><p>A busca se amplia gradualmente.</p><button class="outline" id="queuecancel">Cancelar busca</button>`);
@@ -132,12 +180,13 @@ setInterval(async()=>{
  try{const q=await rankApi('queue');if(q.status==='matched')enterRanked(q);else if(q.status==='searching'){if($('queueclock'))$('queueclock').textContent='Tempo de espera · '+q.elapsed+'s'}else{searching=false;closeModal();toast('Busca encerrada. Inicie novamente.')}}catch{if($('queueclock'))$('queueclock').textContent='Reconectando…'}finally{rankPollBusy=false}
 },2000);
 
-$('online').onclick=()=>{modal('online',`<h2>Multiplayer</h2><p>Crie uma sala ou entre com o código de um amigo.</p><label class="field">Sua facção</label><select id="fselect">${options()}</select><button class="gold" id="create">Criar sala</button><div class="divider"></div><label class="field">Código da sala</label><input id="roomcode" maxlength="6" placeholder="Ex.: A1B2C3" autocomplete="off"><button class="outline" id="join">Entrar na sala</button>`);bindSelect();$('create').onclick=()=>start('online');$('join').onclick=()=>start('join',{code:$('roomcode').value})};
+$('online').onclick=()=>{modal('online',`<h2>Multiplayer</h2><p>Crie uma sala ou entre com o código de um amigo.</p><label class="field">Seu deck</label><select id="fselect">${options()}</select><button class="gold" id="create">Criar sala</button><div class="divider"></div><label class="field">Código da sala</label><input id="roomcode" maxlength="6" placeholder="Ex.: A1B2C3" autocomplete="off"><button class="outline" id="join">Entrar na sala</button>`);bindSelect();$('create').onclick=()=>start('online');$('join').onclick=()=>start('join',{code:$('roomcode').value})};
 function waitingModal(){modal('waiting',`<h2>Sala criada</h2><p>Compartilhe este código com seu oponente.</p><h1 style="color:#e5b96d;letter-spacing:5px">${esc(state.code)}</h1><p>Aguardando o segundo jogador…</p><button class="outline" id="copy">Copiar código</button><button class="subtle" id="cancelroom">Cancelar sala</button>`);$('copy').onclick=()=>navigator.clipboard?.writeText(state.code).then(()=>toast('Código copiado.')).catch(()=>toast('Copie o código exibido.'));$('cancelroom').onclick=async()=>{await api('leave',{}).catch(()=>{});storage.remove('runeboard-session');session=null;closeModal();await start('practice')}}
 function showPage(p){page=p;document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===p));$('arena').hidden=p!=='arena';$('extra').hidden=p==='arena';if(p==='collection'){ $('extra').innerHTML=`<div class="eyebrow">ACERVO</div><h2>Coleção de cartas</h2><div class="tabs">${Object.entries(catalog).map(([k,v])=>`<button class="subtle" data-faction="${k}">${esc(v.name)}</button>`).join('')}</div><div id="collectioncards" class="hand"></div>`;const fill=f=>{$('collectioncards').innerHTML=catalog[f].cards.map((c,i)=>cardHTML(c,f,i,false)).join('')};fill(chosen);$('extra').querySelectorAll('[data-faction]').forEach(b=>b.onclick=()=>fill(b.dataset.faction))}
- if(p==='rules')$('extra').innerHTML=`<div class="eyebrow">GUIA DO JOGADOR</div><h2>Como jogar</h2><ol class="rules"><li>Escolha uma facção e entre no treino ou em uma sala multiplayer.</li><li>Selecione uma carta da mão e clique em uma casa dourada. A invocação consome mana.</li><li>Você pode invocar na sua metade até a linha da unidade mais avançada. Novas unidades ampliam sua frente.</li><li>Ao encerrar o turno, suas unidades avançam uma casa em direção à base inimiga. Unidades em confronto trocam dano.</li><li>Uma unidade que atravessa o campo causa dano à base adversária. Reduza seus 20 pontos de vida a zero para vencer.</li><li>A mana máxima cresce a cada turno até 8. A mão é reposta após cada invocação.</li></ol>`}
+ if(p==='decks'){draft=null;deckPage()}
+ if(p==='rules')$('extra').innerHTML=`<div class="eyebrow">GUIA DO JOGADOR</div><h2>Como jogar</h2><ol class="rules"><li>Crie um deck em Decks e selecione-o para entrar no treino ou em uma sala multiplayer.</li><li>Selecione uma carta da mão e clique em uma casa dourada. A invocação consome mana.</li><li>Você pode invocar na sua metade até a linha da unidade mais avançada. Novas unidades ampliam sua frente.</li><li>Ao encerrar o turno, suas unidades avançam uma casa em direção à base inimiga. Unidades em confronto trocam dano.</li><li>Uma unidade que atravessa o campo causa dano à base adversária. Reduza seus 20 pontos de vida a zero para vencer.</li><li>A mana máxima cresce a cada turno até 8. A mão é reposta após cada invocação.</li></ol>`}
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
-async function boot(){if(REMOTE_REQUIRED&&!API_BASE){$('arena').hidden=true;document.querySelector('.top').hidden=true;$('extra').hidden=false;$('extra').innerHTML='<h2>Servidor não configurado</h2><p>O proprietário deve gerar a versão itch.io com a URL HTTPS do servidor.</p>';return}try{document.querySelector('.shell').hidden=false;$('authscreen').hidden=true;updateAccount();catalog=await api('catalog',undefined,null);const token=storage.get('runeboard-session');if(token){save(token);try{const s=await api('state');accept(s);if(s.waiting)waitingModal()}catch{session=null;storage.remove('runeboard-session')}}if(!session)await start('practice')}catch(e){$('arena').hidden=true;$('extra').hidden=false;$('extra').innerHTML='<h2>Servidor indisponível</h2><p>Verifique a conexão e a configuração HTTPS e CORS do servidor.</p><button class="outline" id="retry">Tentar novamente</button>';$('retry').onclick=()=>location.reload()}}
+async function boot(){if(REMOTE_REQUIRED&&!API_BASE){$('arena').hidden=true;document.querySelector('.top').hidden=true;$('extra').hidden=false;$('extra').innerHTML='<h2>Servidor não configurado</h2><p>O proprietário deve gerar a versão itch.io com a URL HTTPS do servidor.</p>';return}try{document.querySelector('.shell').hidden=false;$('authscreen').hidden=true;updateAccount();catalog=await api('catalog',undefined,null);await loadDecks();const token=storage.get('runeboard-session');if(token){save(token);try{const s=await api('state');accept(s);if(s.waiting)waitingModal()}catch{session=null;storage.remove('runeboard-session')}}if(!session)await start('practice')}catch(e){$('arena').hidden=true;$('extra').hidden=false;$('extra').innerHTML='<h2>Servidor indisponível</h2><p>Verifique a conexão e a configuração HTTPS e CORS do servidor.</p><button class="outline" id="retry">Tentar novamente</button>';$('retry').onclick=()=>location.reload()}}
 async function init(){
  if(REMOTE_REQUIRED&&!API_BASE){$('authscreen').innerHTML='<div class="authcard"><h2>Servidor não configurado</h2><p>O proprietário deve gerar a versão itch.io com a URL HTTPS do servidor.</p></div>';return}
  accountToken=accountStorage.get();
