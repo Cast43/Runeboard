@@ -60,6 +60,12 @@ export const neutralCards=[
  {id:'bolt',name:'Raio Arcano',cost:3,type:'spell',damage:3,art:'spell',desc:'Causa 3 de dano a uma unidade inimiga.'},
  {id:'comet',name:'Impacto Astral',cost:5,type:'spell',damage:5,art:'spell',desc:'Causa 5 de dano a uma unidade inimiga.'}
 ];
+neutralCards.push(
+ {id:'healer',name:'Curandeiro das Runas',cost:3,atk:2,hp:3,art:'guard',effect:'healAdjacent',desc:'Ao invocar, concede +1 de vida às tropas aliadas adjacentes.'},
+ {id:'brood',name:'Chamador de Recrutas',cost:3,atk:2,hp:2,art:'knight',effect:'summon',desc:'Ao invocar, cria um Recruta 1/1 em uma casa adjacente livre.'},
+ {id:'nova',name:'Emissário da Nova',cost:4,atk:3,hp:3,art:'spell',effect:'nova',desc:'Ao invocar, causa 1 de dano a todas as tropas ao redor, incluindo aliadas.'},
+ {id:'recruit',name:'Recruta',cost:1,atk:1,hp:1,art:'guard',desc:'Uma tropa leve de apoio.'}
+);
 export const cardCatalog={...factions,neutral:{name:'Neutras',color:'#c2b4d9',cards:neutralCards}};
 export function validateDeck(faction,ids){
  if(!Object.hasOwn(factions,faction)||!Array.isArray(ids)||ids.length<6||ids.length>12||
@@ -122,6 +128,7 @@ export function play(g,side,index,x,y){
   const unit={id:g.nextId++,card:c.id,side,x,y,hp:c.hp,atk:c.atk};
   g.board.push(unit);
   log(g,(side===0?'Azul':'Vermelho')+' invocou '+c.name,'play');
+  applyDeployEffect(g,unit,c);
   // Resolve one adjacent enemy on placement. Prefer forward, then left, right, rear.
   const dir=side===0?1:-1;
   const adjacent=[[x,y+dir],[x-1,y],[x+1,y],[x,y-dir]]
@@ -130,9 +137,30 @@ export function play(g,side,index,x,y){
   else advanceUnits(g,side,unit.id);
  }
 }
+function applyDeployEffect(g,u,c){
+ if(!c.effect)return;
+ const neighbors=g.board.filter(v=>v!==u&&Math.max(Math.abs(v.x-u.x),Math.abs(v.y-u.y))===1);
+ if(c.effect==='healAdjacent'){
+  for(const v of neighbors.filter(v=>v.side===u.side)){
+   const max=cardFor(g.players[v.side],v.card)?.hp??v.hp;
+   v.maxHp=(v.maxHp??max)+1;v.hp++;
+  }
+ }else if(c.effect==='nova'){
+  for(const v of neighbors){
+   v.hp--;
+   if(v.hp<=0){death(g,v,{x:v.x,y:v.y});g.board=g.board.filter(w=>w!==v)}
+  }
+ }else if(c.effect==='summon'){
+  const dir=u.side===0?1:-1;
+  const spot=[[u.x,u.y+dir],[u.x-1,u.y],[u.x+1,u.y],[u.x,u.y-dir]]
+   .find(([x,y])=>x>=0&&x<MAP_WIDTH&&y>=0&&y<MAP_HEIGHT&&!g.board.some(v=>v.x===x&&v.y===y));
+  if(spot)g.board.push({id:g.nextId++,card:'recruit',side:u.side,x:spot[0],y:spot[1],hp:1,atk:1});
+ }
+ log(g,c.name+' ativou seu efeito de invocação.','play');
+}
 function motion(g,u,from,to,kind,end){
  g.motionSeq=(g.motionSeq||0)+1;g.motions??=[];
- g.motions.push({seq:g.motionSeq,id:u.id,card:u.card,side:u.side,atk:u.atk,hp:u.hp,from,to,kind,end});
+ g.motions.push({seq:g.motionSeq,id:u.id,card:u.card,side:u.side,atk:u.atk,hp:u.hp,maxHp:u.maxHp,from,to,kind,end});
  if(g.motions.length>100)g.motions.shift();
 }
 function death(g,u,position,delay=0){
