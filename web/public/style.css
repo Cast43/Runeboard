@@ -242,3 +242,12 @@ main{min-width:0}
 .dying-unit::after{content:"";position:absolute;inset:-12%;border:2px solid #ffd294;border-radius:50%;box-shadow:0 0 12px #ffab59,0 0 22px #e65d46,inset 0 0 9px #ffdc9c;opacity:0;pointer-events:none;animation:unit-burst 440ms ease-out var(--death-delay,0ms) both}
 @keyframes unit-burst{0%{transform:scale(.55);opacity:0}22%{opacity:1}100%{transform:scale(1.65);opacity:0}}
 @media(prefers-reduced-motion:reduce){.dying-unit::after{animation:none}}
+#mana.mana{display:flex;align-items:center;gap:8px;padding:6px 9px;background:#1d293d;border-color:#485d80;color:#c0d9ff}
+.rune-count{font-size:12px;display:flex;gap:5px;align-items:center}
+.rune-count b{font-variant-numeric:tabular-nums}
+.rune-slots{display:flex;gap:3px;align-items:center}
+.rune-slot{font-style:normal;display:grid;place-items:center;width:17px;height:21px;font-size:16px;line-height:1;border:1px solid #435570;border-radius:4px;background:#182334;color:#53647d}
+.rune-slot.filled{color:#e0f1ff;background:#285d91;border-color:#80baff;box-shadow:0 0 6px #58a8ff66}
+.rune-slot.empty{color:#7093bd;background:#24344b;border-color:#587294}
+.rune-slot.locked{color:#455166;border-color:#344054;background:#19212e}
+@media(max-width:700px), (max-height:439px){#mana.mana{gap:4px;padding:4px}.rune-count{font-size:10px;gap:3px}.rune-slots{gap:1px}.rune-slot{width:12px;height:16px;font-size:12px}}
