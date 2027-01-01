@@ -113,3 +113,22 @@ test('placement resolves one adjacent enemy, prioritizing forward',()=>{
  assert.ok(!g.board.some(u=>u.id===90));
  assert.deepEqual(g.motions.at(-2).to,{x:0,y:1});
 });
+test('deploy effects buff allies, summon recruits and damage surrounding troops',()=>{
+ function setup(card){
+  const g=createGame('iron','wild',[starterDeck('iron').cards.slice(0,6),starterDeck('wild').cards.slice(0,6)]);
+  g.players[0].hand=[card];g.players[0].mana=8;return g;
+ }
+ let g=setup('healer');
+ g.board=[{id:90,card:'guard',side:0,x:1,y:0,hp:2,atk:2}];
+ play(g,0,0,0,0);
+ assert.equal(g.board.find(u=>u.id===90).hp,3);
+ assert.equal(g.board.find(u=>u.id===90).maxHp,5);
+ g=setup('brood');play(g,0,0,0,0);
+ assert.ok(g.board.some(u=>u.card==='recruit'&&u.hp===1&&u.atk===1));
+ g=setup('nova');
+ g.board=[{id:90,card:'guard',side:0,x:1,y:0,hp:2,atk:2},
+  {id:91,card:'warden',side:1,x:1,y:1,hp:1,atk:2}];
+ play(g,0,0,0,0);
+ assert.equal(g.board.find(u=>u.id===90).hp,1);
+ assert.ok(!g.board.some(u=>u.id===91));
+});
