@@ -59,7 +59,42 @@ async function start(mode,extra={}){if(busy)return;
  if(state?.mode==='ranked'&&state.game?.winner===null&&!confirm('Sair da partida ranqueada conta como derrota. Continuar?'))return;busy=true;try{const old=session?.token;const s=await api(mode==='join'?'join':'rooms',mode==='join'?{code:extra.code,deckId:selectedDeck}:{mode,deckId:selectedDeck},null);if(old)api('leave',{},old).catch(()=>{});save(s.token);selected=-1;finger='';accept(s);if(s.waiting)waitingModal();else closeModal();showPage('arena')}catch(e){toast(e.message)}finally{busy=false;if(state?.game) $('end').disabled=state.game.turn!==state.game.side||state.game.winner!==null}}
 function factionOf(id){return catalog[id]||catalog.iron}
 function lookup(id){for(const [f,v] of Object.entries(catalog)){const c=v.cards.find(c=>c.id===id);if(c)return [c,f]}return [null,'iron']}
-function cardHTML(c,f,i,selectable=true){if(catalog.neutral?.cards.some(v=>v.id===c.id))f='neutral';return `<button class="card ${selectable&&selected===i?'selected':''}" ${selectable?'data-card="'+i+'"':''} aria-label="${esc(c.name)}, custo ${c.cost}"><div class="cardart">${art(c.art,f,'card'+i+f)}</div><span class="cost">${c.cost}</span><div class="cardbody"><div class="cardname">${esc(c.name)}</div><div class="stats">${c.type==='spell'?'<span class="atk">✦ '+c.damage+' dano</span>':'<span class="atk">⚔ '+c.atk+' ataque</span><span class="hp">♥ '+c.hp+' vida</span>'}</div></div></button>`}
+function cardHTML(c,f,i,selectable=true){if(catalog.neutral?.cards.some(v=>v.id===c.id))f='neutral';return `<button class="card ${selectable&&selected===i?'selected':''}" data-preview="${esc(c.id)}" ${selectable?'data-card="'+i+'"':''} aria-label="${esc(c.name)}, custo ${c.cost}"><div class="cardart">${art(c.art,f,'card'+i+f)}</div><span class="cost">${c.cost}</span><div class="cardbody"><div class="cardname">${esc(c.name)}</div><div class="stats">${c.type==='spell'?'<span class="atk">✦ '+c.damage+' dano</span>':'<span class="atk">⚔ '+c.atk+' ataque</span><span class="hp">♥ '+c.hp+' vida</span>'}</div></div></button>`}
+function pawnArt(u,c,f,uid){
+ const health=Math.max(0,Math.min(100,100*u.hp/c.hp));
+ return '<span class="pawn-art">'+art(c.art,f,uid)+'</span>'+
+  '<span class="pawn-healthbar" aria-hidden="true"><i style="width:'+health+'%"></i></span>'+
+  '<span class="pawn-stats" aria-hidden="true"><b class="pawn-attack">⚔ '+u.atk+'</b><b class="pawn-hp">♥ '+u.hp+'</b></span>';
+}
+let previewNumber=0;
+function previewCard(c,f,{unit=null,handIndex=null}={}){
+ const dialog=$('cardpreview'),faction=factionOf(f);
+ const stats=c.type==='spell'
+  ?'<span class="preview-damage">✦ '+c.damage+' de dano</span>'
+  :'<span class="preview-attack">⚔ '+(unit?.atk??c.atk)+' de ataque</span><span class="preview-hp">♥ '+(unit?unit.hp+' / '+c.hp:c.hp)+' de vida</span>';
+ $('previewcontent').innerHTML='<div class="preview-art">'+art(c.art,f,'preview'+(++previewNumber))+'</div>'+
+  '<div class="preview-body"><div class="eyebrow">'+esc(faction.name)+'</div><h2 id="previewtitle">'+esc(c.name)+'</h2>'+
+  '<div class="preview-stats"><span class="preview-cost">◆ '+c.cost+' de mana</span>'+stats+'</div>'+
+  '<p>'+esc(c.desc||'')+'</p><div id="previewactions"></div></div>';
+ if(handIndex!==null){
+  const g=state?.game,p=g?.players[g.side],available=g&&g.turn===g.side&&g.winner===null&&p?.hand[handIndex]?.id===c.id;
+  const reason=!available?'Aguarde seu turno.':c.cost>p.mana?'Mana insuficiente.':c.type==='spell'&&!g.targets?.length?'Não há unidades inimigas para atingir.':'';
+  const button=document.createElement('button');button.className='gold';button.textContent=selected===handIndex?'Desmarcar carta':'Selecionar para jogar';
+  button.disabled=!!reason;button.onclick=()=>{dialog.close();selectHand(handIndex)};
+  $('previewactions').appendChild(button);
+  if(reason){const p=document.createElement('p');p.className='muted';p.textContent=reason;$('previewactions').appendChild(p)}
+ }
+ dialog.showModal();
+}
+$('previewclose').onclick=()=>$('cardpreview').close();
+$('cardpreview').addEventListener('click',e=>{if(e.target===$('cardpreview'))$('cardpreview').close()});
+document.addEventListener('click',e=>{
+ const card=e.target.closest('.card[data-preview]');if(!card)return;
+ e.preventDefault();e.stopPropagation();
+ const [c,f]=lookup(card.dataset.preview);if(!c)return;
+ const handIndex=card.hasAttribute('data-card')?Number(card.dataset.card):null;
+ previewCard(c,f,{handIndex});
+},true);
 function render(){if(state?.waiting){$('status').innerHTML='<div class="statusline"><i></i> Aguardando jogador</div>';return}const g=state?.game;if(!g)return;const me=g.side,own=g.players[me],opp=g.players[1-me],myTurn=g.turn===me&&g.winner===null;
  $('round').textContent='Rodada '+g.round;
  const bar=(p,mine)=>`<div class="side-name"><span class="sigil ${mine?'mine':''}">${symbols[p.faction]}</span><span>${mine?'Seu exército':'Oponente'} · ${esc(factionOf(p.faction).name)}</span></div><span class="health">♥ ${p.hp} / 20</span>`;
@@ -70,14 +105,14 @@ function render(){if(state?.waiting){$('status').innerHTML='<div class="statusli
  const selectedCard=own.hand?.[selected],targets=selectedCard?.type==='spell'?g.targets:g.legal;
  const legal=new Set(myTurn&&selected>=0?(targets||[]).map(c=>c.x+','+c.y):[]);
  const width=g.width||4,height=g.height||5;
- let tiles='';for(let row=0;row<height;row++)for(let col=0;col<width;col++){const x=me===0?col:width-1-col,y=me===0?height-1-row:row,u=g.board.find(u=>u.x===x&&u.y===y);let pawn='';if(u){const [c,f]=lookup(u.card);if(c)pawn=`<div data-unit="${u.id}" class="pawn ${u.side===me?'':'red'}" title="${esc(c.name)}">${art(c.art,f,'unit'+u.id)}<span class="pstat">${u.atk} ⚔ · ${u.hp} ♥</span></div>`}
- tiles+=`<button class="tile ${row===0?'enemyzone':row===4?'allyzone':''} ${legal.has(x+','+y)?(selectedCard?.type==='spell'?'spell-target':'legal'):''}" data-x="${x}" data-y="${y}" aria-label="Casa ${col+1}, ${row+1}${u?', ocupada':''}"><span class="coord">${String.fromCharCode(65+col)}${row+1}</span>${pawn}</button>`}
+ let tiles='';for(let row=0;row<height;row++)for(let col=0;col<width;col++){const x=me===0?col:width-1-col,y=me===0?height-1-row:row,u=g.board.find(u=>u.x===x&&u.y===y);let pawn='';if(u){const [c,f]=lookup(u.card);if(c)pawn=`<div data-unit="${u.id}" class="pawn ${u.side===me?'':'red'}" title="${esc(c.name)}">${pawnArt(u,c,f,'unit'+u.id)}</div>`}
+ tiles+=`<button class="tile ${row===0?'enemyzone':row===4?'allyzone':''} ${legal.has(x+','+y)?(selectedCard?.type==='spell'?'spell-target':'legal'):''}" data-x="${x}" data-y="${y}" aria-label="Casa ${col+1}, ${row+1}${u?', ataque '+u.atk+', vida '+u.hp:''}"><span class="coord">${String.fromCharCode(65+col)}${row+1}</span>${pawn}</button>`}
  $('board').innerHTML=tiles;
  animateMovements($('board'),g,session?.token,event=>{
   const [c,f]=lookup(event.card);if(!c)return null;
   const ghost=document.createElement('div');
   ghost.className='pawn '+(event.side===me?'':'red');
-  ghost.innerHTML=art(c.art,f,'motion'+event.id)+'<span class="pstat">'+event.atk+' ⚔ · '+event.hp+' ♥</span>';
+  ghost.innerHTML=pawnArt(event,c,f,'motion'+event.id);
   return ghost;
  });
  $('hand').innerHTML=own.hand.map((c,i)=>cardHTML(c,own.faction,i)).join('');
@@ -86,8 +121,22 @@ function render(){if(state?.waiting){$('status').innerHTML='<div class="statusli
  if(g.winner!==null&&modalMode!=='result'){modal('result',`<h2>${g.winner===me?'Vitória!':'Partida encerrada'}</h2><p>${g.winner===me?'Seu exército venceu a batalha.':'A base foi derrotada.'}</p>${state.ranked?.result?`<p>Elo: ${state.ranked.result.before} → ${state.ranked.result.after} (${state.ranked.result.delta>=0?'+':''}${state.ranked.result.delta})</p>`:''}<button class="gold" id="again">Nova partida</button>`);$('again').onclick=factionModal}
 }
 async function action(data){if(busy)return;busy=true;try{const s=await api('action',data);selected=-1;accept(s)}catch(e){toast(e.message)}finally{busy=false;if(state?.game)$('end').disabled=state.game.turn!==state.game.side||state.game.winner!==null}}
-$('hand').onclick=e=>{const b=e.target.closest('[data-card]');if(!b||!state?.game)return;const g=state.game;if(g.turn!==g.side||g.winner!==null)return toast('Aguarde seu turno.');const i=Number(b.dataset.card),c=g.players[g.side].hand[i];if(c.cost>g.players[g.side].mana)return toast('Mana insuficiente.');if(c.type==='spell'&&!g.targets?.length)return toast('Não há unidades inimigas para atingir.');selected=selected===i?-1:i;render()};
-$('board').onclick=e=>{const b=e.target.closest('[data-x]');if(!b||selected<0||!state?.game)return;const x=Number(b.dataset.x),y=Number(b.dataset.y);const g=state.game,c=g.players[g.side].hand[selected],targets=c?.type==='spell'?g.targets:g.legal;if(!targets?.some(v=>v.x===x&&v.y===y))return toast('Escolha uma casa destacada.');action({type:'play',index:selected,x,y})};
+function selectHand(i){
+ const g=state?.game;if(!g)return;const c=g.players[g.side].hand[i];
+ if(!c||g.turn!==g.side||g.winner!==null)return toast('Aguarde seu turno.');
+ if(c.cost>g.players[g.side].mana)return toast('Mana insuficiente.');
+ if(c.type==='spell'&&!g.targets?.length)return toast('Não há unidades inimigas para atingir.');
+ selected=selected===i?-1:i;render();
+}
+$('board').onclick=e=>{
+ const b=e.target.closest('[data-x]');if(!b||!state?.game)return;
+ const x=Number(b.dataset.x),y=Number(b.dataset.y),g=state.game,c=g.players[g.side].hand[selected];
+ const targets=c?.type==='spell'?g.targets:g.legal;
+ if(selected>=0&&targets?.some(v=>v.x===x&&v.y===y)){action({type:'play',index:selected,x,y});return}
+ const u=g.board.find(v=>v.x===x&&v.y===y);
+ if(u){const [card,f]=lookup(u.card);if(card)previewCard(card,f,{unit:u});return}
+ if(selected>=0)toast('Escolha uma casa destacada.');
+};
 $('end').onclick=()=>action({type:'end'});
 $('fullscreen').onclick=async()=>{
  try{
