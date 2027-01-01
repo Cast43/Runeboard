@@ -80,14 +80,14 @@ test('ranked Elo belongs to account and survives a fresh login',async()=>{
 });
 test('decks are owned by accounts and enforced in matches',async()=>{
  const a=await register('Deckmaker','deckmaker@example.com'),b=await register('Opponent','opponent@example.com');
- const invalid=await request('POST','/api/decks',{account:a.token,data:{name:'Mistura',faction:'iron',cards:['guard','warden']}});
+ const invalid=await request('POST','/api/decks',{account:a.token,data:{name:'Mistura',faction:'iron',cards:['guard','knight','archer','golem','lancer','warden']}});
  assert.equal(invalid.status,400);
- const created=await request('POST','/api/decks',{account:a.token,data:{name:'Minha Legião',faction:'iron',cards:['guard','knight']}});
+ const created=await request('POST','/api/decks',{account:a.token,data:{name:'Minha Legião',faction:'iron',cards:['guard','knight','archer','golem','lancer','spark']}});
  assert.equal(created.status,200);const deck=created.data;
  assert.equal((await request('GET','/api/decks',{account:b.token})).data.length,0);
  assert.equal((await request('POST','/api/rooms',{account:b.token,data:{mode:'practice',deckId:deck.id}})).status,400);
  const room=await request('POST','/api/rooms',{account:a.token,data:{mode:'practice',deckId:deck.id}});
- assert.equal(room.status,201);assert.deepEqual(new Set(room.data.game.players[0].hand.map(c=>c.id)),new Set(['guard','knight']));
+ assert.equal(room.status,201);assert.ok(room.data.game.players[0].hand.every(c=>created.data.cards.includes(c.id)));
  const updated=await request('POST','/api/decks',{account:a.token,data:{...deck,name:'Legião 2'}});
  assert.equal(updated.data.name,'Legião 2');
  assert.equal((await request('DELETE','/api/decks/'+deck.id,{account:b.token})).status,400);
@@ -95,7 +95,7 @@ test('decks are owned by accounts and enforced in matches',async()=>{
 });
 test('a maximum of twenty saved decks per account',async()=>{
  const a=await register('DeckLimit','decklimit@example.com');
- for(let i=0;i<20;i++)assert.equal((await request('POST','/api/decks',{account:a.token,data:{name:'Deck '+i,faction:'frost',cards:['iceguard']}})).status,200);
- assert.equal((await request('POST','/api/decks',{account:a.token,data:{name:'Extra',faction:'frost',cards:['iceguard']}})).status,400);
+ for(let i=0;i<20;i++)assert.equal((await request('POST','/api/decks',{account:a.token,data:{name:'Deck '+i,faction:'frost',cards:['iceguard','frostknight','seer','titan','watch','spark']}})).status,200);
+ assert.equal((await request('POST','/api/decks',{account:a.token,data:{name:'Extra',faction:'frost',cards:['iceguard','frostknight','seer','titan','watch','spark']}})).status,400);
  assert.equal((await request('GET','/api/decks',{account:a.token})).data.length,20);
 });

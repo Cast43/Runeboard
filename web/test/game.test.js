@@ -17,19 +17,36 @@ test('decks are faction-specific and contain at most 12 distinct cards',()=>{
  assert.throws(()=>validateDeck('iron',[]));
  assert.throws(()=>validateDeck('iron',['guard','guard']));
  assert.throws(()=>validateDeck('iron',['warden']));
+ assert.throws(()=>validateDeck('iron',starterDeck('iron').cards.slice(0,5)));
+ assert.equal(validateDeck('iron',[...starterDeck('iron').cards.slice(0,5),'spark']).length,6);
+ assert.throws(()=>validateDeck('iron',[...starterDeck('iron').cards.slice(0,5),'warden']));
  assert.throws(()=>validateDeck('iron',[...starterDeck('iron').cards,'guard']));
 });
-test('custom games draw only the selected cards, even with a single-card deck',()=>{
- const g=createGame('iron','wild',[['guard'],['warden','stag']]);
- assert.equal(g.board.length,0);assert.deepEqual(g.players[0].hand,['guard']);
+test('custom games draw only selected cards and played cards go to the bottom',()=>{
+ const iron=starterDeck('iron').cards.slice(0,6),wild=starterDeck('wild').cards.slice(0,6);
+ const g=createGame('iron','wild',[iron,wild]),p=g.players[0];
+ assert.equal(g.board.length,0);assert.ok(p.hand.every(id=>iron.includes(id)));
+ const played=p.hand[0],ahead=[...p.deck];
  const cell=legalCells(g,0)[0];play(g,0,0,cell.x,cell.y);
- assert.deepEqual(g.players[0].hand,['guard']);
- endTurn(g,0);assert.ok(g.players[1].hand.every(id=>['warden','stag'].includes(id)));
+ assert.equal(p.deck[0],played);
+ assert.equal(p.hand[3],ahead.at(-1));
+ endTurn(g,0);assert.ok(g.players[1].hand.every(id=>wild.includes(id)));
+});
+test('neutral spells target only enemy units and apply their damage',()=>{
+ const deck=[...starterDeck('iron').cards.slice(0,5),'spark'];
+ const g=createGame('iron','wild',[deck,starterDeck('wild').cards.slice(0,6)]);
+ g.players[0].hand=['spark'];g.players[0].mana=3;
+ g.board=[{id:1,side:1,x:2,y:3,atk:2,hp:3},{id:2,side:0,x:1,y:1,atk:1,hp:2}];
+ assert.throws(()=>play(g,0,0,1,1));assert.throws(()=>play(g,0,0,0,0));
+ play(g,0,0,2,3);assert.equal(g.board[0].hp,1);assert.equal(g.players[0].mana,1);
+ assert.equal(g.players[0].deck[0],'spark');
+ g.players[0].hand=['bolt'];g.players[0].mana=3;
+ play(g,0,0,2,3);assert.equal(g.board.length,1);
 });
 import {MAP_WIDTH,MAP_HEIGHT} from '../game.js';
 test('map has four columns and five rows for both players',()=>{
  assert.equal(MAP_WIDTH,4);assert.equal(MAP_HEIGHT,5);
- const g=createGame('iron','wild',[['guard'],['warden']]);
+ const g=createGame('iron','wild',[starterDeck('iron').cards.slice(0,6),starterDeck('wild').cards.slice(0,6)]);
  const cells=legalCells(g,0);
  assert.deepEqual(cells.map(c=>c.x),[0,1,2,3]);
  assert.ok(cells.every(c=>c.y===0));
