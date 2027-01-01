@@ -1,6 +1,6 @@
 # Runeboard
 
-Protótipo web de estratégia por cartas para dois jogadores. Inclui três facções, campo 5×5, invocação, avanço automático, combate, bases, mana, coleção, treino e salas privadas por código. A interface está em português.
+Protótipo web de estratégia por cartas para dois jogadores. Inclui três facções, campo de 4 colunas por 5 linhas, invocação, avanço automático, combate, bases, mana, coleção, treino e salas privadas por código. A interface está em português.
 
 ## Executar
 
