@@ -67,7 +67,8 @@ function render(){if(state?.waiting){$('status').innerHTML='<div class="statusli
  $('faction').innerHTML=`<div class="faction-name" style="color:${factionOf(own.faction).color}"><span class="faction-icon">${symbols[own.faction]}</span>${esc(factionOf(own.faction).name)}</div>`;
  $('mana').textContent='◆ '+own.mana+' mana';$('end').disabled=!myTurn||busy;
  const legal=new Set(myTurn&&selected>=0?g.legal.map(c=>c.x+','+c.y):[]);
- let tiles='';for(let row=0;row<5;row++)for(let col=0;col<5;col++){const x=me===0?col:4-col,y=me===0?4-row:row,u=g.board.find(u=>u.x===x&&u.y===y);let pawn='';if(u){const [c,f]=lookup(u.card);if(c)pawn=`<div class="pawn ${u.side===me?'':'red'}" title="${esc(c.name)}">${art(c.art,f,'unit'+u.id)}<span class="pstat">${u.atk} ⚔ · ${u.hp} ♥</span></div>`}
+ const width=g.width||4,height=g.height||5;
+ let tiles='';for(let row=0;row<height;row++)for(let col=0;col<width;col++){const x=me===0?col:width-1-col,y=me===0?height-1-row:row,u=g.board.find(u=>u.x===x&&u.y===y);let pawn='';if(u){const [c,f]=lookup(u.card);if(c)pawn=`<div class="pawn ${u.side===me?'':'red'}" title="${esc(c.name)}">${art(c.art,f,'unit'+u.id)}<span class="pstat">${u.atk} ⚔ · ${u.hp} ♥</span></div>`}
  tiles+=`<button class="tile ${row===0?'enemyzone':row===4?'allyzone':''} ${legal.has(x+','+y)?'legal':''}" data-x="${x}" data-y="${y}" aria-label="Casa ${col+1}, ${row+1}${u?', ocupada':''}"><span class="coord">${String.fromCharCode(65+col)}${row+1}</span>${pawn}</button>`}
  $('board').innerHTML=tiles;
  $('hand').innerHTML=own.hand.map((c,i)=>cardHTML(c,own.faction,i)).join('');
