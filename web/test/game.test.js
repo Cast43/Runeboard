@@ -26,3 +26,14 @@ test('custom games draw only the selected cards, even with a single-card deck',(
  assert.deepEqual(g.players[0].hand,['guard']);
  endTurn(g,0);assert.ok(g.players[1].hand.every(id=>['warden','stag'].includes(id)));
 });
+import {MAP_WIDTH,MAP_HEIGHT} from '../game.js';
+test('map has four columns and five rows for both players',()=>{
+ assert.equal(MAP_WIDTH,4);assert.equal(MAP_HEIGHT,5);
+ const g=createGame('iron','wild',[['guard'],['warden']]);
+ const cells=legalCells(g,0);
+ assert.deepEqual(cells.map(c=>c.x),[0,1,2,3]);
+ assert.ok(cells.every(c=>c.y===0));
+ assert.deepEqual(legalCells(g,1).map(c=>c.y),[4,4,4,4]);
+ assert.throws(()=>play(g,0,0,4,0));
+ assert.equal(view(g,0).width,4);assert.equal(view(g,0).height,5);
+});
