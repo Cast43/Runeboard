@@ -66,6 +66,30 @@ neutralCards.push(
  {id:'nova',name:'Emissário da Nova',cost:4,atk:3,hp:3,art:'spell',effect:'nova',desc:'Ao invocar, causa 1 de dano a todas as tropas ao redor, incluindo aliadas.'},
  {id:'recruit',name:'Recruta',cost:1,atk:1,hp:1,art:'guard',desc:'Uma tropa leve de apoio.'}
 );
+// Faction abilities are resolved by the server.
+function ability(f,id,props){Object.assign(factions[f].cards.find(c=>c.id===id),props)}
+ability('iron','guard',{armor:2,desc:'Entra com 2 de armadura.'});
+ability('iron','forge',{effect:'fortify',desc:'Ao invocar, concede 1 de armadura aos aliados adjacentes.'});
+ability('iron','bulwark',{armor:2,thorns:1,desc:'Entra com 2 de armadura. Ao receber um ataque, causa 1 de dano ao atacante.'});
+ability('iron','marshal',{effect:'rally',desc:'Ao invocar, concede +1 de ataque aos aliados adjacentes.'});
+ability('iron','scout',{formation:true,desc:'Ganha +1 de ataque por aliado adjacente, até +2.'});
+ability('iron','ballista',{type:'spell',effect:'shieldSpell',cost:2,desc:'Concede 2 de armadura a uma tropa aliada.'});
+ability('frost','watch',{effect:'freezeRandom',desc:'Ao invocar, congela um inimigo aleatório.'});
+ability('frost','iceguard',{armor:1,effect:'freezeRandom',desc:'Entra com 1 de armadura e congela um inimigo aleatório ao invocar.'});
+ability('frost','frostknight',{effect:'freezeRandom',desc:'Ao invocar, congela um inimigo aleatório.'});
+ability('frost','titan',{effect:'freezeAdjacent',desc:'Ao invocar, congela os inimigos adjacentes.'});
+ability('frost','seer',{onAttack:'frostbite',desc:'Ao atacar, reduz o ataque do alvo em 1 por 2 turnos.'});
+ability('frost','hail',{type:'spell',effect:'freezeSpell',damage:2,desc:'Causa 2 de dano e congela o alvo.'});
+ability('frost','queen',{type:'spell',effect:'freezeColumn',cost:5,desc:'Congela os inimigos da coluna escolhida.'});
+ability('frost','icev',{shatter:true,desc:'Ao atacar um congelado, causa 1 de dano aos inimigos adjacentes ao alvo.'});
+ability('wild','hunter',{onAttack:'poison',desc:'Ao atacar, envenena o alvo por 3 turnos.'});
+ability('wild','warden',{effect:'poisonRandom',desc:'Ao invocar, envenena um inimigo aleatório.'});
+ability('wild','treant',{effect:'poisonAdjacent',desc:'Ao invocar, envenena os inimigos adjacentes.'});
+ability('wild','bark',{deathEffect:'poisonAdjacent',desc:'Ao morrer, envenena os inimigos adjacentes.'});
+ability('wild','druid',{leech:true,desc:'Recupera 1 de vida quando o veneno causa dano.'});
+ability('wild','root',{growth:true,desc:'Ganha +1 de ataque quando um inimigo envenenado morre.'});
+ability('wild','moth',{type:'spell',effect:'poisonSpell',cost:2,desc:'Envenena uma tropa inimiga por 3 turnos.'});
+ability('wild','thorn',{type:'spell',effect:'poisonAdjacentSpell',cost:4,desc:'Envenena o alvo e os inimigos adjacentes.'});
 export const cardCatalog={...factions,neutral:{name:'Neutras',color:'#c2b4d9',cards:neutralCards}};
 export function validateDeck(faction,ids){
  if(!Object.hasOwn(factions,faction)||!Array.isArray(ids)||ids.length<6||ids.length>12||
@@ -96,7 +120,13 @@ function draw(p){
 export function cardFor(p,id){return factions[p.faction].cards.find(c=>c.id===id)||neutralCards.find(c=>c.id===id)}
 function log(g,message,kind='info'){g.log.unshift({message,kind});g.log=g.log.slice(0,30)}
 function begin(g){
- const p=g.players[g.turn];p.turns++;p.mana=Math.min(9,2+p.turns);
+ const p=g.players[g.turn];
+ for(const u of [...g.board].filter(v=>v.side===g.turn&&v.poison)){
+  if(!g.board.includes(u))continue;
+  const side=u.side;deal(g,u,1);if(g.board.includes(u))u.poison--;
+  for(const v of g.board.filter(v=>v.side!==side&&statsFor(g,v).leech))v.hp=Math.min(v.maxHp??statsFor(g,v).hp,v.hp+1);
+ }
+ p.turns++;p.mana=Math.min(9,2+p.turns);
  while(p.hand.length<(p.handLimit||4)){const before=p.hand.length;draw(p);if(p.hand.length===before)break;}
  log(g,`Turno de ${g.turn===0?'Azul':'Vermelho'} · ${p.mana} de runas`,'turn');
  advanceUnits(g,g.turn);
@@ -113,19 +143,28 @@ export function play(g,side,index,x,y){
  const c=cardFor(p,p.hand[index]);
  if(!c)throw Error('Carta inválida.');
  if(p.mana<c.cost)throw Error('Runas insuficientes.');
- const cells=c.type==='spell'?spellTargets(g,side):legalCells(g,side);
+ const cells=c.effect==='shieldSpell'?g.board.filter(u=>u.side===side).map(({x,y})=>({x,y})):c.type==='spell'?spellTargets(g,side):legalCells(g,side);
  if(!Number.isInteger(x)||!Number.isInteger(y)||!cells.some(v=>v.x===x&&v.y===y))throw Error('Casa inválida.');
  p.mana-=c.cost;p.hand.splice(index,1);
  // The bottom of the deck is drawn last.
  if(p.custom)p.deck.unshift(c.id);
  draw(p);
  if(c.type==='spell'){
-  const target=g.board.find(u=>u.x===x&&u.y===y&&u.side!==side);
-  target.hp-=c.damage;
-  if(target.hp<=0){death(g,target,{x:target.x,y:target.y});g.board=g.board.filter(u=>u!==target);}
-  log(g,c.name+' causou '+c.damage+' de dano à unidade inimiga.','damage');
+  const target=g.board.find(u=>u.x===x&&u.y===y);
+  if(c.effect==='shieldSpell')target.armor=(target.armor||0)+2;
+  else if(c.effect==='freezeColumn')g.board.filter(v=>v.side!==side&&v.x===x).forEach(freeze);
+  else if(c.effect==='poisonAdjacentSpell')g.board.filter(v=>v.side!==side&&Math.max(Math.abs(v.x-x),Math.abs(v.y-y))<=1).forEach(poison);
+  else {
+   if(c.damage)deal(g,target,c.damage);
+   if(g.board.includes(target)){
+    if(c.effect==='freezeSpell')freeze(target);
+    if(c.effect==='poisonSpell')poison(target);
+   }
+  }
+  log(g,c.name+' ativou seu efeito.','play');
  }else{
   const unit={id:g.nextId++,card:c.id,side,x,y,hp:c.hp,atk:c.atk};
+  unit.armor=c.armor||0;
   g.board.push(unit);
   log(g,(side===0?'Azul':'Vermelho')+' invocou '+c.name,'play');
   applyDeployEffect(g,unit,c);
@@ -137,7 +176,42 @@ export function play(g,side,index,x,y){
   else advanceUnits(g,side,unit.id);
  }
 }
+function neighborsOf(g,u){return g.board.filter(v=>v!==u&&Math.max(Math.abs(v.x-u.x),Math.abs(v.y-u.y))===1)}
+function freeze(u){u.frozen=1}
+function poison(u){u.poison=3}
+function randomEnemy(g,u){const a=g.board.filter(v=>v.side!==u.side);return a.length?a[randomInt(a.length)]:null}
+function statsFor(g,u){return cardFor(g.players[u.side],u.card)||{}}
+function attackValue(g,u){
+ const c=statsFor(g,u),count=c.formation?neighborsOf(g,u).filter(v=>v.side===u.side).length:0;
+ return Math.max(0,u.atk+Math.min(2,count)-(u.frostbite||0));
+}
+function removeUnit(g,u,delay=0){
+ if(!g.board.includes(u))return;
+ const pos={x:u.x,y:u.y};death(g,u,pos,delay);
+ g.board=g.board.filter(v=>v!==u);
+ if(u.poison)for(const v of g.board)if(v.side!==u.side&&statsFor(g,v).growth)v.atk++;
+ if(statsFor(g,u).deathEffect==='poisonAdjacent')neighborsOf(g,u).filter(v=>v.side!==u.side).forEach(poison);
+}
+function damageAmount(u,n){
+ let amount=n*(u.frozen?2:1);
+ const absorbed=Math.min(u.armor||0,amount);
+ u.armor=(u.armor||0)-absorbed;return amount-absorbed;
+}
+function deal(g,u,n){
+ if(!g.board.includes(u))return;
+ u.hp-=damageAmount(u,n);
+ if(u.hp<=0)removeUnit(g,u);
+}
 function applyDeployEffect(g,u,c){
+ const enemy=randomEnemy(g,u);
+ if(c.effect==='freezeRandom'&&enemy)freeze(enemy);
+ if(c.effect==='poisonRandom'&&enemy)poison(enemy);
+ const adjacent=neighborsOf(g,u).filter(v=>v.side!==u.side);
+ if(c.effect==='freezeAdjacent')adjacent.forEach(freeze);
+ if(c.effect==='poisonAdjacent')adjacent.forEach(poison);
+ if(c.effect==='fortify'||c.effect==='rally')for(const v of neighborsOf(g,u).filter(v=>v.side===u.side)){
+  if(c.effect==='fortify')v.armor=(v.armor||0)+1;else v.atk++;
+ }
  if(!c.effect)return;
  const neighbors=g.board.filter(v=>v!==u&&Math.max(Math.abs(v.x-u.x),Math.abs(v.y-u.y))===1);
  if(c.effect==='healAdjacent'){
@@ -169,15 +243,21 @@ function death(g,u,position,delay=0){
 }
 function resolveCombat(g,u,target){
  const from={x:u.x,y:u.y},to={x:target.x,y:target.y},oldHp=u.hp;
- target.hp-=u.atk;u.hp-=target.atk;log(g,'Confronto entre unidades','damage');
- if(target.hp<=0){
-  g.board=g.board.filter(v=>v!==target);
-  if(u.hp>0){u.x=to.x;u.y=to.y}
- }
- if(u.hp<=0)g.board=g.board.filter(v=>v!==u);
- motion(g,{...u,hp:oldHp},from,to,'attack',u.hp>0?{x:u.x,y:u.y}:null);
- if(target.hp<=0)death(g,target,to,280);
- if(u.hp<=0)death(g,u,to);
+ const uc=statsFor(g,u),tc=statsFor(g,target);
+ const ua=attackValue(g,u),ta=attackValue(g,target);
+ if(uc.onAttack==='poison')poison(target);
+ if(uc.onAttack==='frostbite'){target.frostbite=1;target.frostbiteTurns=2}
+ if(uc.shatter&&target.frozen)for(const v of neighborsOf(g,target).filter(v=>v.side!==u.side))deal(g,v,1);
+ target.hp-=damageAmount(target,ua);u.hp-=damageAmount(u,ta)+(tc.thorns?damageAmount(u,tc.thorns):0);
+ log(g,'Confronto entre unidades','damage');
+ const targetDead=target.hp<=0,attackerDead=u.hp<=0;
+ if(targetDead)g.board=g.board.filter(v=>v!==target);
+ if(attackerDead)g.board=g.board.filter(v=>v!==u);
+ if(targetDead&&!attackerDead){u.x=to.x;u.y=to.y}
+ motion(g,{...u,hp:oldHp,atk:ua},from,to,'attack',attackerDead?null:{x:u.x,y:u.y});
+ if(targetDead){g.board.push(target);removeUnit(g,target,280)}
+ if(attackerDead){g.board.push(u);removeUnit(g,u)}
+
 }
 // Advance furthest units first, once per trigger. A placement advances only the new unit.
 function advanceUnits(g,side,onlyId=null){
@@ -186,11 +266,12 @@ function advanceUnits(g,side,onlyId=null){
   .sort((a,b)=>dir*(b.y-a.y)||a.x-b.x);
  for(const u of order){
   if(g.winner!==null||!g.board.includes(u))continue;
+  if(u.frozen)continue;
   const ny=u.y+dir;
   const from={x:u.x,y:u.y},to={x:u.x,y:ny};
   if(ny<0||ny>=MAP_HEIGHT){
    motion(g,u,from,to,'base',null);
-   g.players[enemy].hp=Math.max(0,g.players[enemy].hp-u.atk);
+   g.players[enemy].hp=Math.max(0,g.players[enemy].hp-attackValue(g,u));
    g.board=g.board.filter(v=>v!==u);
    log(g,`Base ${enemy===0?'Azul':'Vermelha'} sofreu ${u.atk} de dano`,'damage');
    if(g.players[enemy].hp===0){g.winner=side;log(g,'Partida encerrada','damage');return}
@@ -204,6 +285,10 @@ function advanceUnits(g,side,onlyId=null){
 }
 export function endTurn(g,side){
  if(g.winner!==null||g.turn!==side)throw Error('Aguarde seu turno.');
+ for(const u of g.board.filter(v=>v.side===side)){
+  if(u.frozen)u.frozen=0;
+  if(u.frostbiteTurns&&!--u.frostbiteTurns)u.frostbite=0;
+ }
  g.turn=1-side;if(g.turn===0)g.round++;
  begin(g);
 }
@@ -214,14 +299,14 @@ export function botMove(g){
   const targets=spellTargets(g,1),cells=legalCells(g,1);
   const idx=p.hand.findIndex(id=>{
    const c=cardFor(p,id);
-   return c&&c.cost<=p.mana&&(c.type==='spell'?targets.length:cells.length);
+   return c&&c.cost<=p.mana&&(c.effect==='shieldSpell'?g.board.some(u=>u.side===1):c.type==='spell'?targets.length:cells.length);
   });
   if(idx<0)break;
-  const c=cardFor(p,p.hand[idx]),choices=c.type==='spell'?targets:cells;
+  const c=cardFor(p,p.hand[idx]),choices=c.effect==='shieldSpell'?g.board.filter(u=>u.side===1).map(({x,y})=>({x,y})):c.type==='spell'?targets:cells;
   choices.sort((a,b)=>a.y-b.y||Math.abs(a.x-(MAP_WIDTH-1)/2)-Math.abs(b.x-(MAP_WIDTH-1)/2));
   play(g,1,idx,choices[0].x,choices[0].y);
   if(g.winner!==null)return;
  }
  endTurn(g,1);
 }
-export function view(g,side){return {width:MAP_WIDTH,height:MAP_HEIGHT,side,turn:g.turn,round:g.round,winner:g.winner,board:g.board,log:g.log,motionSeq:g.motionSeq||0,motions:g.motions||[],targets:g.turn===side&&g.winner===null?spellTargets(g,side):[],legal:g.turn===side&&g.winner===null?legalCells(g,side):[],players:g.players.map((p,i)=>({faction:p.faction,hp:p.hp,mana:p.mana,runes:p.mana,maxRunes:p.turns?Math.min(9,2+p.turns):0,turns:p.turns,deckCount:p.deck.length,handCount:p.hand.length,...(i===side?{hand:p.hand.map(id=>cardFor(p,id))}:{})}))}}
+export function view(g,side){return {width:MAP_WIDTH,height:MAP_HEIGHT,side,turn:g.turn,round:g.round,winner:g.winner,board:g.board.map(u=>({...u,atk:attackValue(g,u)})),log:g.log,motionSeq:g.motionSeq||0,motions:g.motions||[],allyTargets:g.board.filter(u=>u.side===side).map(({x,y})=>({x,y})),targets:g.turn===side&&g.winner===null?spellTargets(g,side):[],legal:g.turn===side&&g.winner===null?legalCells(g,side):[],players:g.players.map((p,i)=>({faction:p.faction,hp:p.hp,mana:p.mana,runes:p.mana,maxRunes:p.turns?Math.min(9,2+p.turns):0,turns:p.turns,deckCount:p.deck.length,handCount:p.hand.length,...(i===side?{hand:p.hand.map(id=>cardFor(p,id))}:{})}))}}
