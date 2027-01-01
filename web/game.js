@@ -189,9 +189,9 @@ export function play(g,side,index,x,y){
   g.board.push(unit);
   log(g,(side===0?'Azul':'Vermelho')+' invocou '+c.name,'play');
   applyDeployEffect(g,unit,c);
-  // Resolve one adjacent enemy on placement. Prefer forward, then left, right, rear.
+  // Resolve one adjacent enemy on placement. Prefer forward, then left and right.
   const dir=side===0?1:-1;
-  const adjacent=[[x,y+dir],[x-1,y],[x+1,y],[x,y-dir]]
+  const adjacent=[[x,y+dir],[x-1,y],[x+1,y]]
    .map(([cx,cy])=>g.board.find(v=>v.side!==side&&v.x===cx&&v.y===cy)).find(Boolean);
   if(adjacent)resolveCombat(g,unit,adjacent);
   else advanceUnits(g,side,unit.id);
